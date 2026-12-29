@@ -16,14 +16,22 @@ i18n.use(initReactI18next).init({
 
 const LanguageContext = createContext();
 
+/** Text of an error from the main process. Electron wraps it as "Error invoking remote method 'x': Error: code". */
+export const errorText = (t, message) => {
+  const code = message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+  return t(`errors.${code}`, { defaultValue: code });
+};
+
 export const LanguageProvider = ({ children }) => {
   const [language, setLanguageState] = useState(i18n.language);
 
   useEffect(() => {
     const handleLangChange = (lng) => {
       setLanguageState(lng);
+      document.documentElement.lang = lng;
     };
     i18n.on('languageChanged', handleLangChange);
+    document.documentElement.lang = i18n.language; // uppercase text depends on it: i becomes İ in Turkish
     return () => i18n.off('languageChanged', handleLangChange);
   }, []);
 

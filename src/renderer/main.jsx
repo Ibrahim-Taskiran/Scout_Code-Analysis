@@ -5,6 +5,9 @@ import App from './App';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { AnalysisProvider } from './contexts/AnalysisContext';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(

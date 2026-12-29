@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 
 export default function ChatbotPanel() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     { role: 'assistant', text: t('chatbot.initialMsg') }
@@ -23,7 +23,7 @@ export default function ChatbotPanel() {
 
     window.addEventListener('ask-chatbot', handleCustomAsk);
     return () => window.removeEventListener('ask-chatbot', handleCustomAsk);
-  }, [isThinking]);
+  }, [isThinking, language]);
 
   useEffect(() => {
     if (!window.electronAPI) return;
@@ -63,7 +63,7 @@ export default function ChatbotPanel() {
     setIsThinking(true);
 
     try {
-      await window.electronAPI.sendChatMessage({ message: query });
+      await window.electronAPI.sendChatMessage({ message: query, language });
     } catch (err) {
       setIsThinking(false);
       setMessages((prev) => [...prev, { role: 'assistant', text: `Error: ${err.message}` }]);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { app, BrowserWindow } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const database = require('./database');
 const { registerIpcHandlers } = require('./ipc-handlers');
@@ -34,15 +35,20 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
-  // Load renderer
-  const fs = require('fs');
+  // The page is local and has no links out, so it may never open or load another one, only reload
+  const { webContents } = mainWindow;
+  webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  webContents.on('will-navigate', (event) => {
+    if (event.url.split('#')[0] !== webContents.getURL().split('#')[0]) event.preventDefault();
+  });
+
+  // Load renderer: `npm run dev` passes --dev so that an old build in dist/ is not shown
   const distPath = path.join(__dirname, '../../dist/index.html');
-  
-  if (fs.existsSync(distPath)) {
+  if (!process.argv.includes('--dev') && fs.existsSync(distPath)) {
     mainWindow.loadFile(distPath);
   } else {
     mainWindow.loadURL('http://localhost:5173');
@@ -68,16 +74,6 @@ app.whenReady().then(() => {
   database.initDatabase();
 
   createWindow();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
-  });
 });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+app.on('window-all-closed', () => app.quit());

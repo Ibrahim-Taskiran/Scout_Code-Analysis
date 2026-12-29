@@ -3,32 +3,33 @@
     "dashboard": "Gösterge Paneli",
     "analysis": "Analiz",
     "settings": "Ayarlar",
-    "setup": "Kurulum",
     "overview": "Genel Bakış",
     "security": "Güvenlik",
     "performance": "Performans",
     "architecture": "Mimari",
     "runScan": "▶ Taramayı Çalıştır",
     "systemSettings": "Sistem Ayarları",
-    "analysisEngine": "Analiz Motoru"
+    "analysisEngine": "Analiz Motoru",
+    "report": "Rapor Özeti",
+    "backToDashboard": "← Gösterge Paneline Dön"
   },
   "dashboard": {
-    "welcome": "Hoş Geldiniz",
-    "subtitle": "Yerel AI ile kodlarınızı güvenle ve ücretsiz analiz edin.",
-    "newAnalysis": "Yeni Analiz",
     "recentAnalyses": "Son Proje Analizleri",
-    "languageStats": "Dil İstatistikleri",
     "languageProfile": "Dil Profili",
-    "quickStats": "Hızlı İstatistikler",
-    "totalProjects": "Toplam Analiz Edilen Proje",
     "averageScore": "Ortalama Skor",
     "totalFiles": "Toplam Taranan Dosya",
     "noProjects": "Henüz kayıtlı bir analiz bulunmuyor.",
     "startFirst": "Proje Klasörü Seç",
-    "systemStatus": "Sistem: Stabil"
+    "systemStatus": "Sistem: Stabil",
+    "totalFolders": "Toplam Proje Klasörü",
+    "confirmDelete": "Bu analiz sonucunu silmek istediğinize emin misiniz?",
+    "runs": "{{count}} Analiz",
+    "history": "📜 Geçmiş Analiz Kayıtları ({{count}}):",
+    "latestScore": "Son Analiz Skoru",
+    "openReport": "👁️ Rapor",
+    "deleteRun": "Bu Analizi Sil"
   },
   "analysis": {
-    "title": "Kod Analizi",
     "startTitle": "Kod Mimari Taramasını Başlat",
     "startSubtitle": "Projenizi taramak ve AI analizini başlatmak için ayarları yapılandırın.",
     "step1Title": "1. Proje Klasörü Seçin",
@@ -36,15 +37,12 @@
     "step3Title": "3. Analiz Kategorilerini Seçin",
     "noFolder": "Klasör seçilmedi...",
     "browseFolder": "📁 Klasöre Göz At",
-    "quickScan": "QUICK SCAN",
     "modeQuick": "QUICK SCAN",
     "quickBadge": "REGEX",
     "quickDesc": "Regex ve kelime eşleşmeli anlık tarama. AI model çalıştırmaz, CPU/RAM tüketmez.",
-    "fastScan": "HIZLI TARAMA",
     "modeFast": "HIZLI TARAMA",
     "fastBadge": "ÖZET",
     "fastDesc": "Güvenlik ve performans için hızlı özet tarama. Eksik modelleri otomatik indirir.",
-    "deepArchitect": "DERİN MİMARİ",
     "modeDeep": "DERİN MİMARİ",
     "deepBadge": "AUTO-FIX",
     "deepDesc": "Canlı Auto-Fix kod düzeltmeli kapsamlı mimari tarama. Eksik modelleri otomatik indirir.",
@@ -61,7 +59,9 @@
     "engineLog": "ANALİZ MOTORU GÜNLÜĞÜ",
     "logConnected": "Yerel Ollama veritabanına bağlandı.",
     "logTokenizing": "Proje dosyaları işleniyor...",
-    "logAnalyzing": "Kod blokları analiz ediliyor [{{percent}}% tamamlandı]"
+    "logAnalyzing": "Kod blokları analiz ediliyor [{{percent}}% tamamlandı]",
+    "scanningFolder": "Klasör taranıyor...",
+    "downloadingModel": "{{model}} indiriliyor..."
   },
   "categories": {
     "security": "Güvenlik",
@@ -76,22 +76,57 @@
     "architectureDesc": "Modülerlik, bağımlılık katmanları"
   },
   "results": {
-    "title": "Analiz Sonuçları",
     "overallScore": "Genel Skor",
     "radarTitle": "Kategori Dağılımı",
     "barTitle": "Kategori Karşılaştırması",
     "issues": "Tespit Edilen Sorunlar",
-    "suggestions": "İyileştirme Önerileri",
-    "export": "Raporu İndir (.md)",
     "fix": "Düzelt (Auto-Fix)",
-    "fixSelected": "Seçilenleri Toplu Düzelt",
     "critical": "Kritik",
     "high": "Yüksek",
     "medium": "Orta",
     "low": "Düşük",
-    "file": "Dosya",
     "line": "Satır",
-    "askBot": "Bot'a Sor"
+    "askBot": "Bot'a Sor",
+    "exportPdf": "📕 Özet Rapor (.pdf)",
+    "exportMd": "📄 Özet Rapor (.md)",
+    "exportAi": "🤖 AI Prompt (.md)",
+    "exportAiHint": "Bir yapay zekâ asistanına verip sorunları çözdürmek için hazırlanmış rapor",
+    "save": "Kaydet",
+    "renameHint": "Adı değiştirmek için tıklayın",
+    "points": "/ 10 puan",
+    "byCategory": "Kategorilere Göre Tespit Edilen Sorunlar",
+    "byCategoryHint": "Sorunlar önem sırasına ve hata türlerine göre gruplanmıştır.",
+    "fixCount": "🛠️ Seçilen {{count}} Sorunu Düzelt",
+    "noIssues": "✨ Sorun bulunmadı",
+    "categoryScore": "Kategori skoru",
+    "issueCount": "{{count}} sorun",
+    "placeCount": "{{count}} yer",
+    "incomplete": "Bu rapor eksik: {{total}} dosyadan {{analyzed}} tanesi incelenebildi. Skor yalnız bu dosyaları gösterir.",
+    "loadFailed": "Rapor Yüklenemedi",
+    "loading": "Sonuçlar yükleniyor...",
+    "currentCode": "Mevcut Kod",
+    "suggestedCode": "Önerilen Kod",
+    "fixHint": "Yapay zekânın önerdiği değişiklik aşağıda. Onaylarsanız dosyanız güncellenir ve eski hâli yedeklenir.",
+    "reject": "Reddet",
+    "approve": "Değişikliği Onayla ve Uygula",
+    "fixApplied": "Değişiklik uygulandı. Eski dosyanın yedeği:\n{{path}}",
+    "confirmBulk": "{{count}} sorun, değişiklikler tek tek gösterilmeden düzeltilecek. Değişen her dosyanın yedeği alınır. Devam edilsin mi?",
+    "bulkDone": "{{fixed}} / {{total}} sorun düzeltildi.",
+    "askPrompt": "Şu sorunu nasıl çözebilirim?\nDosya: {{file}}\nKategori: {{category}}\nSorun: {{message}}",
+    "ready": "Rapor Aktif",
+    "groups": {
+      "general": "Genel İyileştirmeler",
+      "input": "Girdi Doğrulama ve Enjeksiyon",
+      "errors": "Hata ve İstisna Yönetimi",
+      "secrets": "Hassas Sızıntılar",
+      "loops": "Döngü ve Algoritma Verimliliği",
+      "memory": "Bellek ve Sistem Kaynakları",
+      "functions": "Fonksiyon ve Kod Yapısı",
+      "duplication": "Kod Tekrarı",
+      "unused": "Kullanılmayan Bildirimler",
+      "dependencies": "Katmanlar ve Bağımlılıklar",
+      "layout": "Proje Düzeni ve Yapılandırma"
+    }
   },
   "settings": {
     "title": "Motor & Sistem Ayarları",
@@ -113,19 +148,21 @@
     "statusLoaded": "Ayarlar Yüklendi"
   },
   "setup": {
-    "title": "Sistem Kurulumu",
     "subtitle": "Scout'un çalışabilmesi için yerel AI motoru ve modeller kontrol ediliyor.",
-    "stepOllama": "Ollama Motoru Kontrolü",
-    "stepModels": "Model İndirmeleri",
     "startSetup": "Kurulumu Başlat",
-    "completed": "Kurulum Tamamlandı!",
-    "redirecting": "Gösterge paneline yönlendiriliyorsunuz..."
+    "checking": "Ollama bağlantısı kontrol ediliyor...",
+    "missing": "Ollama kurulu değil veya çalışmıyor.",
+    "ready": "Ollama aktif ve hazır!",
+    "downloading": "Ollama indiriliyor... %{{percent}}",
+    "installing": "Ollama kuruluyor...",
+    "pulling": "{{model}} modeli indiriliyor... %{{percent}}",
+    "pullDone": "{{model}} modeli hazır.",
+    "skip": "Yapay zekâ olmadan devam et (yalnız Hızlı Tarama)"
   },
   "sidebar": {
     "engineStatus": "Motor Durumu",
     "active": "Aktif",
     "scanning": "Taranıyor",
-    "defaultModel": "Varsayılan Model",
     "expand": "Genişlet",
     "collapse": "Daralt"
   },
@@ -134,13 +171,96 @@
     "placeholder": "Sorunuzu buraya yazın...",
     "send": "Gönder",
     "stop": "⏹️ Durdur",
-    "clear": "Temizle",
     "expand": "▼ GENİŞLET",
     "collapse": "▲ DARALT",
     "writing": "Yazıyor...",
     "initialMsg": "Merhaba! Ben Scout AI kod asistanınız. Kodlarınız veya analiz sonuçlarınız hakkında bana soru sorabilirsiniz.",
     "suggest1": "Güvenlik skorumu nasıl artırabilirim?",
-    "suggest2": "En kritik sorun nedir?",
-    "suggest3": "Bu dillerle ne proje yapabilirim?"
+    "suggest2": "En kritik sorun nedir?"
+  },
+  "modes": {
+    "quick": "Hızlı Tarama (modelsiz)",
+    "fast": "Hızlı Mod",
+    "deep": "Derin Mod"
+  },
+  "report": {
+    "title": "Scout Kod Analiz Raporu",
+    "project": "Proje",
+    "path": "Klasör",
+    "date": "Tarih",
+    "mode": "Mod"
+  },
+  "errors": {
+    "title": "Hata",
+    "alreadyRunning": "Zaten çalışan bir analiz var.",
+    "noCategories": "En az bir kategori seçin.",
+    "noFiles": "Seçilen klasörde incelenebilir dosya bulunamadı.",
+    "noModel": "Yüklü bir Ollama modeli yok. Ayarlardan bir model seçin.",
+    "ollamaUnreachable": "Ollama çalışmıyor. Ollama uygulamasını başlatıp yeniden deneyin ya da modelsiz Hızlı Tarama modunu kullanın.",
+    "installManually": "Bu sistemde Ollama elle kurulmalı: https://ollama.com/download",
+    "reportNotFound": "Rapor bulunamadı.",
+    "fileNotFound": "Dosya artık yok.",
+    "outsideProject": "Dosya proje klasörünün dışında, değiştirilmedi.",
+    "codeNotFound": "Bu kod dosyada bulunamadı. Dosya analizden sonra değişmiş olabilir.",
+    "codeAmbiguous": "Bu kod dosyada birden fazla yerde geçiyor. Elle düzeltin.",
+    "notUtf8": "Dosya UTF-8 değil. Türkçe harfler bozulmasın diye değiştirilmedi."
+  },
+  "scan": {
+    "env": {
+      "message": "Ana klasörde .env dosyası var. Depoya eklenirse parolalar sızar.",
+      "fix": ".gitignore dosyasına ekleyin:\n.env\n.env.*\n!.env.example"
+    },
+    "secret": {
+      "message": "Koda yazılmış parola veya gizli değer.",
+      "fix": "Değeri ortam değişkeninden okuyun ve eski parolayı değiştirin."
+    },
+    "apiKey": {
+      "message": "Koda yazılmış API anahtarı.",
+      "fix": "Anahtarı ortam değişkeninden okuyun ve eski anahtarı iptal edin."
+    },
+    "eval": {
+      "message": "eval() kullanımı: dışarıdan gelen metin kod olarak çalışabilir.",
+      "fix": "eval() yerine JSON.parse gibi güvenli bir ayrıştırıcı kullanın."
+    },
+    "logSecret": {
+      "message": "Hassas bilgi yazdırabilecek console.log.",
+      "fix": "Bu satırı silin veya hassas değeri yazdırmayın."
+    },
+    "nestedLoop": {
+      "message": "İç içe {{depth}} döngü. Veri büyüdükçe çok yavaşlar.",
+      "fix": "İç döngüdeki aramayı Map veya Set ile değiştirin."
+    },
+    "syncFs": {
+      "message": "Senkron dosya işlemi, bitene kadar tüm uygulamayı bekletir.",
+      "fix": "fs.promises içindeki asenkron sürümü kullanın."
+    },
+    "sqlLimit": {
+      "message": "LIMIT kullanmayan SQL sorgusu.",
+      "fix": "Sorguya LIMIT ekleyin."
+    },
+    "emptyCatch": {
+      "message": "Boş catch bloğu hatayı gizliyor.",
+      "fix": "Hatayı işleyin veya en azından kaydedin."
+    },
+    "longFunction": {
+      "message": "'{{name}}' fonksiyonu çok uzun ({{length}} satır).",
+      "fix": "Fonksiyonu daha küçük parçalara bölün."
+    },
+    "tests": {
+      "message": "{{sources}} kaynak dosya için {{tests}} test dosyası var.",
+      "fix": "Önce en riskli dosyalar için test yazın."
+    },
+    "readme": {
+      "message": "Projede README dosyası yok.",
+      "fix": "Projenin ne yaptığını ve nasıl çalıştırıldığını anlatan bir README.md ekleyin."
+    },
+    "bigFile": {
+      "message": "Dosya çok büyük ({{lines}} satır).",
+      "fix": "Dosyayı konularına göre daha küçük dosyalara bölün."
+    },
+    "cycle": {
+      "message": "Döngüsel bağımlılık: {{cycle}}",
+      "fix": "Ortak kodu üçüncü bir modüle taşıyın."
+    }
   }
 }

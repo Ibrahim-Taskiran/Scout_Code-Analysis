@@ -2,8 +2,63 @@
 
 const OLLAMA_BASE_URL = 'http://localhost:11434';
 
-// Analysis timeout: 120 seconds
-const ANALYSIS_TIMEOUT_MS = 120000;
+// A request fails when no token arrives for this long. It must cover a cold model load.
+const IDLE_TIMEOUT_MS = 180000;
+
+// Ollama defaults to 4096 tokens on small GPUs and silently drops the start of a longer prompt,
+// so the window is set here. MAX_CHUNK_CHARS in chunking-service.js is sized to fit it.
+const NUM_CTX = 8192;
+const NUM_PREDICT = 3072;
+
+async function post(route, body, signal) {
+  const response = await fetch(`${OLLAMA_BASE_URL}${route}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`Ollama API error (${response.status}): ${await response.text()}`);
+  }
+  return response;
+}
+
+/**
+ * Yield each JSON line of a streaming Ollama response. Ollama reports late failures
+ * as an {"error": "..."} line inside a 200 response, so that line throws.
+ */
+async function* readNdjson(response) {
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  const parse = (line) => {
+    const part = JSON.parse(line);
+    if (part.error) throw new Error(part.error);
+    return part;
+  };
+
+  for await (const value of response.body) {
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (line.trim()) yield parse(line);
+    }
+  }
+  if (buffer.trim()) yield parse(buffer);
+}
+
+/**
+ * List all locally available models. Throws when Ollama is not reachable.
+ * @returns {Promise<Array>} Array of model objects
+ */
+async function listModels() {
+  const response = await fetch(`${OLLAMA_BASE_URL}/api/tags`, { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) {
+    throw new Error(`Failed to list models: ${response.status}`);
+  }
+  const data = await response.json();
+  return (data.models || []).map((m) => ({ name: m.name, size: m.size }));
+}
 
 /**
  * Check if Ollama is running and return available models.
@@ -11,76 +66,92 @@ const ANALYSIS_TIMEOUT_MS = 120000;
  */
 async function checkConnection() {
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    const response = await fetch(`${OLLAMA_BASE_URL}/api/tags`, {
-      method: 'GET',
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      return { running: false, models: [] };
-    }
-
-    const data = await response.json();
-    const models = (data.models || []).map((m) => ({
-      name: m.name,
-      size: m.size,
-      modifiedAt: m.modified_at,
-      digest: m.digest,
-    }));
-
-    return { running: true, models };
-  } catch (err) {
+    return { running: true, models: await listModels() };
+  } catch {
     return { running: false, models: [] };
   }
 }
 
+/** Whether an installed model name is the wanted one ("mistral" is stored as "mistral:latest"). */
+function isSameModel(installed, wanted) {
+  return installed === wanted || installed === `${wanted}:latest`;
+}
+
 /**
- * Generate a non-streaming analysis response from Ollama.
- * @param {string} prompt - The analysis prompt
- * @param {string} model - Model name (e.g., 'deepseek-coder:6.7b')
- * @returns {Promise<string>} The response text
+ * Pick the installed model to use: the wanted one, else the first installed one.
+ * @param {string} wanted
+ * @returns {Promise<string|undefined>} undefined when no model is installed
  */
-async function generateAnalysis(prompt, model) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), ANALYSIS_TIMEOUT_MS);
+async function pickModel(wanted) {
+  const names = (await listModels()).map((m) => m.name);
+  return names.find((n) => isSameModel(n, wanted)) || names[0];
+}
 
-  try {
-    const response = await fetch(`${OLLAMA_BASE_URL}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        prompt,
-        stream: false,
-        options: {
-          temperature: 0.1,
-          num_predict: 4096,
-        },
-      }),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Ollama API error (${response.status}): ${errorText}`);
-    }
-
-    const data = await response.json();
-    return data.response || '';
-  } catch (err) {
-    clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
-      throw new Error('Analysis request timed out after 120 seconds');
-    }
-    throw err;
+/** Whether a parsed answer has the shape that its JSON schema asks for. */
+function fitsSchema(schema, value) {
+  if (schema.enum) return schema.enum.includes(value);
+  if (schema.type === 'object') {
+    return value !== null && typeof value === 'object'
+      && schema.required.every((key) => fitsSchema(schema.properties[key], value[key]));
   }
+  if (schema.type === 'array') {
+    return Array.isArray(value) && value.every((item) => fitsSchema(schema.items, item));
+  }
+  if (schema.type === 'integer') {
+    return Number.isInteger(value) && value >= schema.minimum && value <= schema.maximum;
+  }
+  return typeof value === schema.type;
+}
+
+async function generateText(prompt, model, schema, signal) {
+  const idle = new AbortController();
+  let timer;
+  const restartTimer = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => idle.abort(new Error(`No answer from ${model} for ${IDLE_TIMEOUT_MS / 1000} seconds`)), IDLE_TIMEOUT_MS);
+  };
+
+  restartTimer();
+  try {
+    const response = await post('/api/generate', {
+      model,
+      prompt,
+      format: schema,
+      think: false,
+      stream: true,
+      options: { temperature: 0.1, num_ctx: NUM_CTX, num_predict: NUM_PREDICT },
+    }, signal ? AbortSignal.any([signal, idle.signal]) : idle.signal);
+
+    let text = '';
+    for await (const part of readNdjson(response)) {
+      restartTimer();
+      text += part.response || '';
+    }
+    return text;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Ask a model for an answer in the shape of a JSON schema. An answer that does not fit is asked for once more.
+ * @param {string} prompt
+ * @param {string} model
+ * @param {Object} schema - JSON schema, sent as Ollama's `format`
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<Object>} The parsed answer
+ */
+async function generateJson(prompt, model, schema, signal) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const text = await generateText(prompt, model, schema, signal);
+    try {
+      const answer = JSON.parse(text);
+      if (fitsSchema(schema, answer)) return answer;
+    } catch {
+      // Cut-off or broken JSON: ask again
+    }
+  }
+  throw new Error(`${model} did not return a valid answer`);
 }
 
 let activeChatController = null;
@@ -97,213 +168,64 @@ function stopChat() {
  * @param {string} prompt - The user message
  * @param {string} model - Model name
  * @param {number[]|null} conversationContext - Ollama context array for multi-turn chat
- * @param {Function} onChunk - Callback: ({chunk: string, done: boolean, context?: number[]})
- * @returns {Promise<number[]>} Updated context for next message
+ * @param {Function} onChunk - Callback: ({chunk: string, done: boolean})
+ * @returns {Promise<number[]|null>} Updated context for next message
  */
 async function streamChat(prompt, model, conversationContext, onChunk) {
   stopChat(); // Cancel any existing active chat stream
-  activeChatController = new AbortController();
-
-  const body = {
-    model,
-    prompt,
-    stream: true,
-    options: {
-      temperature: 0.6,
-      num_predict: 300,
-    },
-  };
-
-  if (conversationContext && conversationContext.length > 0) {
-    body.context = conversationContext;
-  }
+  const controller = new AbortController();
+  activeChatController = controller;
 
   try {
-    const response = await fetch(`${OLLAMA_BASE_URL}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: activeChatController.signal,
-    });
+    const response = await post('/api/generate', {
+      model,
+      prompt,
+      think: false,
+      stream: true,
+      context: conversationContext || undefined,
+      options: { temperature: 0.6, num_ctx: NUM_CTX, num_predict: 300 },
+    }, controller.signal);
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Ollama streaming error (${response.status}): ${errorText}`);
+    let context = conversationContext;
+    for await (const part of readNdjson(response)) {
+      if (part.context) context = part.context;
+      onChunk({ chunk: part.response || '', done: part.done || false });
     }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-    let lastContext = null;
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-
-          try {
-            const parsed = JSON.parse(trimmed);
-            if (parsed.context) lastContext = parsed.context;
-
-            onChunk({
-              chunk: parsed.response || '',
-              done: parsed.done || false,
-            });
-
-            if (parsed.done) return lastContext || [];
-          } catch {
-            // Skip malformed JSON lines
-          }
-        }
-      }
-
-      if (buffer.trim()) {
-        try {
-          const parsed = JSON.parse(buffer.trim());
-          if (parsed.context) lastContext = parsed.context;
-          onChunk({
-            chunk: parsed.response || '',
-            done: parsed.done || false,
-          });
-        } catch {
-          // Ignore
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
-
-    return lastContext || [];
+    return context;
   } catch (err) {
-    if (err.name === 'AbortError') {
-      onChunk({ chunk: '\n\n[İşlem durduruldu.]', done: true });
-      return [];
+    if (controller.signal.aborted) {
+      onChunk({ chunk: '', done: true });
+      return conversationContext;
     }
-    throw err;
-  }
-}
-
-/**
- * List all locally available models.
- * @returns {Promise<Array>} Array of model objects
- */
-async function listModels() {
-  try {
-    const response = await fetch(`${OLLAMA_BASE_URL}/api/tags`, {
-      method: 'GET',
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to list models: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return (data.models || []).map((m) => ({
-      name: m.name,
-      size: m.size,
-      modifiedAt: m.modified_at,
-      digest: m.digest,
-      details: m.details || {},
-    }));
-  } catch (err) {
-    console.error('[OllamaService] listModels error:', err.message);
     throw err;
   }
 }
 
 /**
  * Pull a model from the Ollama library with progress streaming.
- * @param {string} modelName - Model name to pull (e.g., 'deepseek-coder:6.7b')
- * @param {Function} onProgress - Callback: ({status, completed, total, digest})
+ * @param {string} modelName - Model name to pull
+ * @param {Function} onProgress - Callback: ({status, percent})
+ * @param {AbortSignal} [signal]
  */
-async function pullModel(modelName, onProgress) {
-  const response = await fetch(`${OLLAMA_BASE_URL}/api/pull`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: modelName,
-      stream: true,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to pull model ${modelName}: ${errorText}`);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-
-        try {
-          const parsed = JSON.parse(trimmed);
-
-          let percent = 0;
-          if (parsed.total && parsed.completed) {
-            percent = Math.round((parsed.completed / parsed.total) * 100);
-          }
-
-          onProgress({
-            status: parsed.status || '',
-            completed: parsed.completed || 0,
-            total: parsed.total || 0,
-            digest: parsed.digest || '',
-            percent,
-          });
-        } catch {
-          // Skip malformed lines
-        }
-      }
-    }
-
-    // Process remaining buffer
-    if (buffer.trim()) {
-      try {
-        const parsed = JSON.parse(buffer.trim());
-        onProgress({
-          status: parsed.status || 'complete',
-          completed: parsed.completed || 0,
-          total: parsed.total || 0,
-          digest: parsed.digest || '',
-          percent: 100,
-        });
-      } catch {
-        // Ignore
-      }
-    }
-  } finally {
-    reader.releaseLock();
+async function pullModel(modelName, onProgress, signal) {
+  const response = await post('/api/pull', { name: modelName, stream: true }, signal);
+  for await (const part of readNdjson(response)) {
+    onProgress({
+      status: part.status || '',
+      percent: part.total ? Math.round(((part.completed || 0) / part.total) * 100) : 0,
+    });
   }
 }
 
 module.exports = {
-  OLLAMA_BASE_URL,
+  NUM_CTX,
+  NUM_PREDICT,
   checkConnection,
-  generateAnalysis,
-  streamChat,
-  stopChat,
+  generateJson,
+  isSameModel,
   listModels,
+  pickModel,
   pullModel,
+  stopChat,
+  streamChat,
 };

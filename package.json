@@ -7,7 +7,7 @@
     "dev": "concurrently \"npm run dev:renderer\" \"npm run dev:electron\"",
     "start": "npm run build && electron .",
     "dev:renderer": "vite",
-    "dev:electron": "node scripts/wait-for-vite.js && electron .",
+    "dev:electron": "node scripts/wait-for-vite.js && electron . --dev",
     "build": "vite build",
     "test": "vitest run",
     "package": "npm run build && electron-builder",
@@ -22,6 +22,9 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.4",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "electron": "^33.3.1",
@@ -38,6 +41,7 @@
     "productName": "Scout Code Analysis",
     "files": [
       "src/main/**/*",
+      "src/renderer/locales/*.json",
       "dist/**/*"
     ],
     "directories": {

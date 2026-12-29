@@ -153,10 +153,6 @@ export default function Sidebar() {
                 {isAnalyzing ? `${t('sidebar.scanning')} (${progress.percent}%)` : t('sidebar.active')}
               </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{t('sidebar.defaultModel')}</span>
-              <span style={{ color: 'var(--primary)', fontWeight: 700 }}>deepseek</span>
-            </div>
           </div>
         </div>
       )}

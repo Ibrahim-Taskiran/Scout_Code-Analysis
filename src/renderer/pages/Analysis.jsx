@@ -11,7 +11,7 @@ export default function Analysis() {
   const [categories, setCategories] = useState(['security', 'performance', 'codeQuality', 'testCoverage', 'architecture']);
 
   const navigate = useNavigate();
-  const { isAnalyzing, progress, error, completedResults, startAnalysis, cancelAnalysis, clearCompletedResults } = useAnalysis();
+  const { isAnalyzing, mode: runningMode, progress, error, completedResults, startAnalysis, cancelAnalysis, clearCompletedResults } = useAnalysis();
   const { t } = useLanguage();
 
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function Analysis() {
                     transition: 'all 0.2s ease-in-out',
                     display: 'flex',
                     flexDirection: 'column',
-                    justify: 'space-between',
+                    justifyContent: 'space-between',
                     minHeight: '140px',
                   }}
                 >
@@ -126,7 +126,7 @@ export default function Analysis() {
                     transition: 'all 0.2s ease-in-out',
                     display: 'flex',
                     flexDirection: 'column',
-                    justify: 'space-between',
+                    justifyContent: 'space-between',
                     minHeight: '140px',
                   }}
                 >
@@ -157,7 +157,7 @@ export default function Analysis() {
                     transition: 'all 0.2s ease-in-out',
                     display: 'flex',
                     flexDirection: 'column',
-                    justify: 'space-between',
+                    justifyContent: 'space-between',
                     minHeight: '140px',
                   }}
                 >
@@ -186,18 +186,15 @@ export default function Analysis() {
         ) : (
           /* Progress View */
           <ProgressBar
-            percent={progress.percent}
-            currentFile={progress.currentFile}
-            fileIndex={progress.fileIndex}
-            totalFiles={progress.totalFiles}
+            {...progress}
             onCancel={cancelAnalysis}
-            mode={mode}
+            mode={runningMode}
           />
         )}
 
         {error && (
           <div className="card" style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}>
-            ⚠️ Error: {error}
+            ⚠️ {t('errors.title')}: {error}
           </div>
         )}
       </div>
@@ -211,7 +208,7 @@ export default function Analysis() {
           </div>
           <span>{t('analysis.engineActive')}</span>
         </div>
-        <div>v2.4.0-stable</div>
+        <div>v{__APP_VERSION__}</div>
       </footer>
     </div>
   );

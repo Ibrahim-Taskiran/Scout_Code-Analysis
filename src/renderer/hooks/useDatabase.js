@@ -18,20 +18,6 @@ export const useDatabase = () => {
     }
   }, []);
 
-  const getAnalysisResults = useCallback(async (projectId) => {
-    if (!window.electronAPI) return null;
-    setLoading(true);
-    try {
-      const res = await window.electronAPI.getAnalysisResults(projectId);
-      setLoading(false);
-      return res;
-    } catch (err) {
-      setError(err.message);
-      setLoading(false);
-      return null;
-    }
-  }, []);
-
   const deleteProject = useCallback(async (projectId) => {
     if (!window.electronAPI) return;
     try {
@@ -83,7 +69,6 @@ export const useDatabase = () => {
     loading,
     error,
     getProjects,
-    getAnalysisResults,
     deleteProject,
     renameProject,
     getSettings,

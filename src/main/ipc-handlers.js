@@ -1,12 +1,14 @@
 'use strict';
 
-const { ipcMain, dialog } = require('electron');
+const path = require('path');
+const { app, ipcMain, dialog } = require('electron');
 const database = require('./database');
 const ollamaService = require('./ollama-service');
 const ollamaInstaller = require('./ollama-installer');
 const analysisEngine = require('./analysis-engine');
 const autoFixService = require('./auto-fix-service');
 const exportService = require('./export-service');
+const { getLibraryStats } = require('./library-stats');
 const { buildChatPrompt } = require('./prompts/chatbot-prompt');
 const updater = require('./updater');
 
@@ -16,11 +18,27 @@ const updater = require('./updater');
  */
 let chatContext = null;
 
+function requireProject(projectId) {
+  const project = database.getProjectById(projectId);
+  if (!project) throw new Error('reportNotFound');
+  return project;
+}
+
+async function requireModel(wanted) {
+  const model = await ollamaService.pickModel(wanted);
+  if (!model) throw new Error('noModel');
+  return model;
+}
+
 /**
  * Register all IPC handlers.
  * @param {Electron.BrowserWindow} mainWindow - The main browser window
  */
 function registerIpcHandlers(mainWindow) {
+  const send = (channel, data) => {
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data);
+  };
+
   // ──────────────────────────────────
   // Dialog
   // ──────────────────────────────────
@@ -43,18 +61,11 @@ function registerIpcHandlers(mainWindow) {
   // ──────────────────────────────────
 
   ipcMain.handle('analysis:start', async (_event, config) => {
-    try {
-      // Fire and forget — progress is sent via events
-      analysisEngine.startAnalysis(config, mainWindow).catch((err) => {
-        console.error('[IPC] analysis:start error:', err.message);
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('analysis:error', { error: err.message });
-        }
-      });
-    } catch (err) {
-      console.error('[IPC] analysis:start sync error:', err.message);
-      throw err;
-    }
+    // Fire and forget: progress, completion and errors are sent as events
+    analysisEngine.startAnalysis(config, send).catch((err) => {
+      console.error('[IPC] analysis:start error:', err.message);
+      send('analysis:error', { error: err.message });
+    });
   });
 
   ipcMain.handle('analysis:cancel', async () => {
@@ -66,40 +77,12 @@ function registerIpcHandlers(mainWindow) {
   });
 
   ipcMain.handle('analysis:getResults', async (_event, { projectId }) => {
-    let project = database.getProjectById(projectId);
-    if (!project) {
-      const all = database.getAllProjects();
-      if (all.length > 0) {
-        project = all[0];
-      } else {
-        throw new Error(`Project ${projectId} not found`);
-      }
-    }
-
-    const analysisResults = database.getAnalysisResults(projectId);
-    const suggestions = database.getSuggestions(projectId);
-
-    // Build category scores map with key alias normalization
-    const categoryScores = {};
-    for (const result of analysisResults) {
-      const cat = result.category;
-      categoryScores[cat] = result.score;
-      if (cat === 'code-quality' || cat === 'codeQuality') {
-        categoryScores['code-quality'] = result.score;
-        categoryScores['codeQuality'] = result.score;
-      }
-      if (cat === 'test-coverage' || cat === 'testCoverage') {
-        categoryScores['test-coverage'] = result.score;
-        categoryScores['testCoverage'] = result.score;
-      }
-    }
-
+    const project = requireProject(projectId);
+    const scores = database.getAnalysisResults(projectId);
     return {
       project,
-      analysisResults,
-      suggestions,
-      overallScore: project.overallScore,
-      categoryScores,
+      suggestions: database.getSuggestions(projectId),
+      categoryScores: Object.fromEntries(scores.map(({ category, score }) => [category, score])),
     };
   });
 
@@ -117,7 +100,7 @@ function registerIpcHandlers(mainWindow) {
   });
 
   ipcMain.handle('projects:rename', async (_event, { projectId, name }) => {
-    database.updateProject(projectId, { name });
+    database.renameProject(projectId, name);
     return { success: true };
   });
 
@@ -130,129 +113,65 @@ function registerIpcHandlers(mainWindow) {
   });
 
   ipcMain.handle('settings:save', async (_event, { settings }) => {
+    const before = database.getSettings();
     const saved = database.saveSettings(settings);
-
-    // Auto-download selected models if missing from Ollama
-    (async () => {
-      try {
-        await ollamaInstaller.ensureOllamaRunning();
-        const availableModels = await ollamaService.listModels();
-        const modelNames = availableModels.map((m) => m.name);
-
-        const modelsToCheck = [settings.fastModeModel, settings.deepModeModel].filter(Boolean);
-        for (const targetModel of modelsToCheck) {
-          const hasModel = modelNames.some((n) => n === targetModel || n.startsWith(targetModel));
-          if (!hasModel) {
-            console.log(`[Settings] Model ${targetModel} not found. Triggering background auto-download.`);
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('analysis:progress', {
-                percent: 0,
-                currentFile: `Model '${targetModel}' otomatik indiriliyor...`,
-                fileIndex: 0,
-                totalFiles: 100,
-              });
-            }
-            await ollamaService.pullModel(targetModel, (prog) => {
-              if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.webContents.send('analysis:progress', {
-                  percent: prog.percent || 0,
-                  currentFile: `Model '${targetModel}' otomatik indiriliyor (${prog.status})...`,
-                  fileIndex: 0,
-                  totalFiles: 100,
-                });
-              }
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('[Settings] Failed to auto-download selected model:', err.message);
-      }
-    })();
-
+    const changed = [saved.fastModeModel, saved.deepModeModel]
+      .filter((model) => ![before.fastModeModel, before.deepModeModel].includes(model));
+    if (changed.length > 0) {
+      chatContext = null; // its tokens belong to the old model
+      downloadMissingModels(changed);
+    }
     return saved;
   });
+
+  /** Download the chosen models in the background. The settings page shows the progress. */
+  async function downloadMissingModels(wantedModels) {
+    try {
+      if (!(await ollamaInstaller.ensureOllamaRunning())) return;
+      const installed = await ollamaService.listModels();
+      for (const model of new Set(wantedModels)) {
+        if (installed.some(({ name }) => ollamaService.isSameModel(name, model))) continue;
+        await ollamaService.pullModel(model, ({ percent }) => {
+          send('ollama:install-progress', { step: 'pulling', percent, model });
+        });
+        send('ollama:install-progress', { step: 'complete', percent: 100, model });
+      }
+    } catch (err) {
+      console.warn('[Settings] Failed to download a model:', err.message);
+      send('ollama:install-progress', { step: 'error', error: err.message });
+    }
+  }
 
   // ──────────────────────────────────
   // Chat
   // ──────────────────────────────────
 
-  ipcMain.handle('chat:send', async (_event, { message, model }) => {
+  ipcMain.handle('chat:send', async (_event, { message, language }) => {
     try {
-      const settings = database.getSettings();
-      let targetModel = model || settings.fastModeModel;
-
-      // Verify model exists in Ollama, fallback to available model if missing
-      try {
-        const availableModels = await ollamaService.listModels();
-        const modelNames = availableModels.map((m) => m.name);
-        const hasExactModel = modelNames.some((n) => n === targetModel || n.startsWith(targetModel));
-        if (!hasExactModel && availableModels.length > 0) {
-          targetModel = availableModels[0].name;
-        }
-      } catch (e) {
-        // Ignore check errors
-      }
-
-      const chatModel = targetModel;
-
-      // Build context from available analysis data
+      const model = await requireModel(database.getSettings().fastModeModel);
       const context = {};
 
-      // Try to get latest analysis results for context
-      const projects = database.getAllProjects();
-      if (projects.length > 0) {
-        const latestProject = projects[0];
-        const results = database.getAnalysisResults(latestProject.id);
-        const categoryScores = {};
-        const topIssues = [];
-
-        for (const r of results) {
-          categoryScores[r.category] = r.score;
-          if (Array.isArray(r.issues)) {
-            topIssues.push(...r.issues);
-          }
-        }
-
+      const [latestProject] = database.getAllProjects();
+      if (latestProject) {
+        const scores = database.getAnalysisResults(latestProject.id);
         context.analysisResults = {
           projectName: latestProject.name,
           overallScore: latestProject.overallScore,
-          categoryScores,
-          topIssues: topIssues.slice(0, 10),
-          totalFiles: 0,
+          categoryScores: Object.fromEntries(scores.map(({ category, score }) => [category, score])),
+          topIssues: database.getSuggestions(latestProject.id).slice(0, 10),
         };
+        context.languageStats = getLibraryStats().languages;
       }
 
-      // Get language stats for project suggestions
-      const allProjects = database.getAllProjects();
-      if (allProjects.length > 0) {
-        const { getLibraryStats } = require('./library-stats');
-        const stats = getLibraryStats();
-        if (stats && Object.keys(stats).length > 0) {
-          context.languageStats = stats;
-        }
-      }
-
-      const prompt = buildChatPrompt(message, context);
-
-      // Stream the response
       chatContext = await ollamaService.streamChat(
-        prompt,
-        chatModel,
+        buildChatPrompt(message, context, language),
+        model,
         chatContext,
-        (chunk) => {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('chat:response-chunk', chunk);
-          }
-        }
+        (chunk) => send('chat:response-chunk', chunk)
       );
     } catch (err) {
       console.error('[IPC] chat:send error:', err.message);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('chat:response-chunk', {
-          chunk: `\n\n⚠️ Error: ${err.message}`,
-          done: true,
-        });
-      }
+      send('chat:response-chunk', { chunk: `⚠️ ${err.message}`, done: true });
     }
   });
 
@@ -270,48 +189,26 @@ function registerIpcHandlers(mainWindow) {
   // Export
   // ──────────────────────────────────
 
-  ipcMain.handle('export:report', async (_event, { projectId }) => {
-    const project = database.getProjectById(projectId);
-    if (!project) {
-      throw new Error(`Project ${projectId} not found`);
-    }
-
-    const analysisResults = database.getAnalysisResults(projectId);
-    const suggestions = database.getSuggestions(projectId);
-
-    const markdown = exportService.exportToMarkdown(project, analysisResults, suggestions);
-    const result = await exportService.saveReport(markdown, project.name, false);
-
-    return result;
+  ipcMain.handle('export:report', async (_event, { projectId, language }) => {
+    const project = requireProject(projectId);
+    const markdown = exportService.exportToMarkdown(
+      project, database.getAnalysisResults(projectId), database.getSuggestions(projectId), language
+    );
+    return exportService.saveReport(markdown, project.name, false);
   });
 
   ipcMain.handle('export:aiPrompt', async (_event, { projectId }) => {
-    const project = database.getProjectById(projectId);
-    if (!project) {
-      throw new Error(`Project ${projectId} not found`);
-    }
-
-    const analysisResults = database.getAnalysisResults(projectId);
-    const suggestions = database.getSuggestions(projectId);
-
-    const markdown = exportService.exportToAiPrompt(project, analysisResults, suggestions);
-    const result = await exportService.saveReport(markdown, project.name, true);
-
-    return result;
+    const project = requireProject(projectId);
+    const markdown = exportService.exportToAiPrompt(
+      project, database.getAnalysisResults(projectId), database.getSuggestions(projectId)
+    );
+    return exportService.saveReport(markdown, project.name, true);
   });
 
-  ipcMain.handle('export:pdf', async (_event, { projectId }) => {
-    const project = database.getProjectById(projectId);
-    if (!project) {
-      throw new Error(`Project ${projectId} not found`);
-    }
-
-    const analysisResults = database.getAnalysisResults(projectId);
-    const suggestions = database.getSuggestions(projectId);
-
-    const result = await exportService.savePdfReport(project, analysisResults, suggestions);
-
-    return result;
+  ipcMain.handle('export:pdf', async (_event, { projectId, language }) => {
+    return exportService.savePdfReport(
+      requireProject(projectId), database.getAnalysisResults(projectId), database.getSuggestions(projectId), language
+    );
   });
 
   // ──────────────────────────────────
@@ -319,58 +216,18 @@ function registerIpcHandlers(mainWindow) {
   // ──────────────────────────────────
 
   ipcMain.handle('ollama:check', async () => {
-    const { installed } = await ollamaInstaller.checkOllamaInstalled();
-    if (installed) {
-      await ollamaInstaller.ensureOllamaRunning();
-    }
-    const connection = await ollamaService.checkConnection();
-
-    return {
-      installed,
-      running: connection.running,
-      models: connection.models,
-    };
+    const running = await ollamaInstaller.ensureOllamaRunning();
+    return running ? ollamaService.checkConnection() : { running, models: [] };
   });
 
   ipcMain.handle('ollama:install', async () => {
-    try {
-      await ollamaInstaller.installOllama((progress) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('ollama:install-progress', progress);
-        }
-      });
+    const onProgress = (progress) => send('ollama:install-progress', progress);
+    await ollamaInstaller.installOllama(onProgress);
 
-      // Ensure daemon is running before pulling models
-      await ollamaInstaller.ensureOllamaRunning();
-
-      // After installation, pull required models
-      await ollamaInstaller.pullRequiredModels((progress) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('ollama:install-progress', progress);
-        }
-      });
-
-      return { success: true };
-    } catch (err) {
-      console.error('[IPC] ollama:install error:', err.message);
-      throw err;
-    }
-  });
-
-  ipcMain.handle('ollama:pullModel', async (_event, { modelName }) => {
-    try {
-      await ollamaService.pullModel(modelName, (progress) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('ollama:install-progress', {
-            step: 'pulling',
-            percent: progress.percent,
-            message: `Pulling ${modelName}: ${progress.status}`,
-          });
-        }
-      });
-      return { success: true };
-    } catch (err) {
-      throw new Error(`Failed to pull model: ${err.message}`);
+    // Only the fast model: the deep one is several GB more and is downloaded on its first use
+    const { fastModeModel: model } = database.getSettings();
+    if (!ollamaService.isSameModel(await ollamaService.pickModel(model) ?? '', model)) {
+      await ollamaService.pullModel(model, ({ percent }) => onProgress({ step: 'pulling', percent, model }));
     }
   });
 
@@ -379,28 +236,14 @@ function registerIpcHandlers(mainWindow) {
   // ──────────────────────────────────
 
   ipcMain.handle('autofix:generate', async (_event, { filePath, issue, code }) => {
-    const settings = database.getSettings();
-    let targetModel = settings.deepModeModel;
-
-    try {
-      const availableModels = await ollamaService.listModels();
-      const modelNames = availableModels.map((m) => m.name);
-      const hasExactModel = modelNames.some((n) => n === targetModel || n.startsWith(targetModel));
-      if (!hasExactModel && availableModels.length > 0) {
-        targetModel = availableModels[0].name;
-      }
-    } catch (e) {
-      console.warn('[IPC] Failed to list Ollama models for autofix:', e.message);
-    }
-
-    const model = targetModel;
-    const result = await autoFixService.generateFix(filePath, issue, code, model);
-    return result;
+    const model = await requireModel(database.getSettings().deepModeModel);
+    return autoFixService.generateFix(filePath, issue, code, model);
   });
 
-  ipcMain.handle('autofix:apply', async (_event, { filePath, original, suggested }) => {
-    const result = await autoFixService.applyFix(filePath, original, suggested);
-    return result;
+  ipcMain.handle('autofix:apply', async (_event, { projectId, filePath, original, suggested }) => {
+    const { folderPath } = requireProject(projectId);
+    const backupRoot = path.join(app.getPath('userData'), 'backups');
+    return autoFixService.applyFix(folderPath, filePath, original, suggested, backupRoot);
   });
 
   // ──────────────────────────────────
@@ -408,7 +251,6 @@ function registerIpcHandlers(mainWindow) {
   // ──────────────────────────────────
 
   ipcMain.handle('library:getStats', async () => {
-    const { getLibraryStats } = require('./library-stats');
     return getLibraryStats();
   });
 

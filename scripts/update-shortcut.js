@@ -3,12 +3,11 @@ const path = require('path');
 const { execSync } = require('child_process');
 
 const projectDir = path.resolve(__dirname, '..');
-const desktopPath = 'C:\\Users\\ibrah\\Desktop\\Scout Code Analysis.lnk';
 const launchVbs = path.join(projectDir, 'launch.vbs');
 
 const psScript = `
 $sh = New-Object -ComObject WScript.Shell
-$s = $sh.CreateShortcut('${desktopPath}')
+$s = $sh.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\Scout Code Analysis.lnk')
 $s.TargetPath = '${launchVbs}'
 $s.WorkingDirectory = '${projectDir}'
 $s.IconLocation = '${path.join(projectDir, 'node_modules', 'electron', 'dist', 'electron.exe')},0'

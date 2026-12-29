@@ -24,9 +24,9 @@ function initUpdater(window) {
     return;
   }
 
-  // Configure auto-updater
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // Builds are not code signed, so an update must never install itself
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
 
   // Suppress update-not-available log noise
   autoUpdater.logger = {

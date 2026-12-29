@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
-import { useLanguage } from '../contexts/LanguageContext';
+import { errorText, useLanguage } from '../contexts/LanguageContext';
 import { useDatabase } from '../hooks/useDatabase';
 
 const RECOMMENDED_MODELS = [
@@ -26,10 +26,12 @@ export default function Settings() {
   const [folderInput, setFolderInput] = useState('');
   const [fileInput, setFileInput] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+  const [download, setDownload] = useState(null);
 
   useEffect(() => {
     loadSettings();
     checkModels();
+    return window.electronAPI?.onOllamaInstallProgress(setDownload);
   }, []);
 
   const checkModels = async () => {
@@ -130,6 +132,14 @@ export default function Settings() {
           </div>
         )}
 
+        {download && (
+          <div className="card" role="status">
+            {download.step === 'pulling' && t('setup.pulling', download)}
+            {download.step === 'complete' && `✅ ${t('setup.pullDone', download)}`}
+            {download.step === 'error' && `⚠️ ${errorText(t, download.error)}`}
+          </div>
+        )}
+
         {/* Appearance */}
         <div className="card" style={{ backgroundColor: 'var(--surface-low)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <h3 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{t('settings.appearance')}</h3>
@@ -185,7 +195,7 @@ export default function Settings() {
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>{t('settings.excludedFolders')}</label>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
-              <input className="input font-mono" value={folderInput} onChange={(e) => setFolderInput(e.target.value)} placeholder="Örn: secrets" />
+              <input className="input font-mono" value={folderInput} onChange={(e) => setFolderInput(e.target.value)} placeholder="secrets" />
               <button className="btn btn-secondary" onClick={addFolder}>{t('settings.add')}</button>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -200,7 +210,7 @@ export default function Settings() {
           <div style={{ marginTop: '12px' }}>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>{t('settings.excludedFiles')}</label>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
-              <input className="input font-mono" value={fileInput} onChange={(e) => setFileInput(e.target.value)} placeholder="Örn: .log" />
+              <input className="input font-mono" value={fileInput} onChange={(e) => setFileInput(e.target.value)} placeholder=".log" />
               <button className="btn btn-secondary" onClick={addFile}>{t('settings.add')}</button>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -222,7 +232,7 @@ export default function Settings() {
             <span>{t('settings.statusLoaded')}</span>
           </div>
         </div>
-        <div>v2.4.0-stable</div>
+        <div>v{__APP_VERSION__}</div>
       </footer>
     </div>
   );

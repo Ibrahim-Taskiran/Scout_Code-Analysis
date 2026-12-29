@@ -8,7 +8,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 
 export default function Dashboard() {
   const [projects, setProjects] = useState([]);
-  const [stats, setStats] = useState({ languages: {}, totalProjects: 0, totalFiles: 0, avgScore: 0 });
+  const [stats, setStats] = useState({ languages: {}, totalFiles: 0, avgScore: 0 });
   const navigate = useNavigate();
   const { getProjects, deleteProject, getLibraryStats } = useDatabase();
   const { t } = useLanguage();
@@ -27,7 +27,7 @@ export default function Dashboard() {
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Bu analiz sonucunu silmek istediğinize emin misiniz?')) {
+    if (window.confirm(t('dashboard.confirmDelete'))) {
       await deleteProject(id);
       loadData();
     }
@@ -36,10 +36,10 @@ export default function Dashboard() {
   // Group projects by folderPath
   const folderGroups = {};
   (projects || []).forEach((proj) => {
-    const normPath = (proj.folderPath || proj.name || 'Bilinmeyen').toLowerCase().trim();
+    const normPath = (proj.folderPath).toLowerCase().trim();
     if (!folderGroups[normPath]) {
       folderGroups[normPath] = {
-        folderPath: proj.folderPath || proj.name,
+        folderPath: proj.folderPath,
         runs: [],
       };
     }
@@ -72,7 +72,7 @@ export default function Dashboard() {
         {/* Quick Stats Grid */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
           <div className="card" style={{ backgroundColor: 'var(--surface-low)' }}>
-            <span className="text-muted font-mono" style={{ fontSize: '0.8rem', textTransform: 'uppercase' }}>Toplam Proje Klasörü</span>
+            <span className="text-muted font-mono" style={{ fontSize: '0.8rem', textTransform: 'uppercase' }}>{t('dashboard.totalFolders')}</span>
             <h2 style={{ fontSize: '2.2rem', fontWeight: 900, marginTop: '6px', color: 'var(--text-primary)' }}>{groupedList.length}</h2>
           </div>
           <div className="card" style={{ backgroundColor: 'var(--surface-low)' }}>
@@ -135,7 +135,7 @@ export default function Dashboard() {
             <span>{t('dashboard.systemStatus')}</span>
           </div>
         </div>
-        <div>v2.4.0-stable</div>
+        <div>v{__APP_VERSION__}</div>
       </footer>
     </div>
   );

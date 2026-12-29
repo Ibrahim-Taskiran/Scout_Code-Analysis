@@ -1,12 +1,14 @@
 import React from 'react';
+import { useLanguage } from '../contexts/LanguageContext';
 
 export default function LanguageStats({ languages = {} }) {
+  const { t } = useLanguage();
   const total = Object.values(languages).reduce((acc, curr) => acc + curr, 0);
 
   if (total === 0) {
     return (
       <div style={{ padding: '20px', textAlign: 'center' }} className="text-muted">
-        İstatistik için henüz proje taranmadı.
+        {t('dashboard.noProjects')}
       </div>
     );
   }
@@ -25,7 +27,7 @@ export default function LanguageStats({ languages = {} }) {
           <div key={lang} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
               <span style={{ fontWeight: 600 }}>{lang}</span>
-              <span className="text-muted">{percentage}% ({count} dosya)</span>
+              <span className="text-muted">{percentage}% ({count})</span>
             </div>
             <div style={{ width: '100%', height: '8px', background: 'var(--bg-secondary)', borderRadius: '4px', overflow: 'hidden' }}>
               <div

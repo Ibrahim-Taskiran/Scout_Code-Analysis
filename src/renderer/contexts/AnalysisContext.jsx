@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { errorText, useLanguage } from './LanguageContext';
 
 const AnalysisContext = createContext(null);
 
 export const AnalysisProvider = ({ children }) => {
+  const { t, language } = useLanguage();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [progress, setProgress] = useState({ percent: 0, currentFile: '', fileIndex: 0, totalFiles: 0 });
-  const [analysisConfig, setAnalysisConfig] = useState(null);
+  const [progress, setProgress] = useState({ percent: 0 });
+  const [mode, setMode] = useState(null);
   const [error, setError] = useState(null);
   const [completedResults, setCompletedResults] = useState(null);
 
@@ -18,7 +20,7 @@ export const AnalysisProvider = ({ children }) => {
       if (res && res.isAnalyzing) {
         setIsAnalyzing(true);
         if (res.progress) setProgress(res.progress);
-        if (res.config) setAnalysisConfig(res.config);
+        setMode(res.mode);
       }
     }).catch(console.error);
 
@@ -48,22 +50,20 @@ export const AnalysisProvider = ({ children }) => {
     setError(null);
     setCompletedResults(null);
     setIsAnalyzing(true);
-    setAnalysisConfig(config);
-    setProgress({ percent: 0, currentFile: 'Taranıyor...', fileIndex: 0, totalFiles: 0 });
+    setMode(config.mode);
+    setProgress({ phase: 'scanning', percent: 0 });
     try {
-      await window.electronAPI.startAnalysis(config);
+      await window.electronAPI.startAnalysis({ ...config, language });
     } catch (err) {
       setIsAnalyzing(false);
       setError(err.message);
     }
-  }, []);
+  }, [language]);
 
   const cancelAnalysis = useCallback(async () => {
     try {
       await window.electronAPI.cancelAnalysis();
       setIsAnalyzing(false);
-      setAnalysisConfig(null);
-      setProgress({ percent: 0, currentFile: '', fileIndex: 0, totalFiles: 0 });
     } catch (err) {
       console.error('Failed to cancel analysis:', err);
     }
@@ -78,8 +78,8 @@ export const AnalysisProvider = ({ children }) => {
       value={{
         isAnalyzing,
         progress,
-        analysisConfig,
-        error,
+        mode,
+        error: error && errorText(t, error),
         completedResults,
         startAnalysis,
         cancelAnalysis,
