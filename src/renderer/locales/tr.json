@@ -160,7 +160,7 @@
     "installing": "Ollama kuruluyor...",
     "pulling": "{{model}} modeli indiriliyor... %{{percent}}",
     "pullDone": "{{model}} modeli hazır.",
-    "skip": "Yapay zekâ olmadan devam et (yalnız Hızlı Tarama)"
+    "skip": "Yapay zekâ olmadan devam et (yalnız modelsiz modlar)"
   },
   "sidebar": {
     "engineStatus": "Motor Durumu",
@@ -311,5 +311,8 @@
     "light": "Hafif: {{tag}} ({{sizeGB}} GB, en az {{memoryGB}} GB bellek, {{licence}})",
     "balanced": "Dengeli: {{tag}} ({{sizeGB}} GB, en az {{memoryGB}} GB bellek, {{licence}})",
     "strong": "Güçlü, kod için eğitilmiş: {{tag}} ({{sizeGB}} GB, en az {{memoryGB}} GB bellek, {{licence}})"
+  },
+  "notification": {
+    "complete": "{{name}}: analiz tamamlandı"
   }
 }
