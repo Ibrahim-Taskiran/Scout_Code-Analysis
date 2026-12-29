@@ -2,6 +2,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { listProjectFiles } = require('./git');
+
+/** Folders that never hold source code to review. Folders that start with a dot are skipped too. */
+const SKIPPED_FOLDERS = ['node_modules', 'dist', 'build', 'docs', 'coverage'];
+const GENERATED_FILE = /^(package-lock\.json|pnpm-lock\.yaml)$|\.min\.(js|css)$/i;
+const ENV_FILE = /^\.env(?!.*(example|template|sample))/i;
 
 /**
  * Map of file extensions to language names.
@@ -81,124 +87,54 @@ function detectLanguage(extension) {
   return EXTENSION_LANGUAGE_MAP[ext] || null;
 }
 
-/**
- * Recursively walk a directory and collect all files.
- * @param {string} dirPath - Absolute path to the directory
- * @param {string} basePath - The original root folder (for computing relative paths)
- * @param {Set<string>} excludedFolderSet - Set of folder names to exclude
- * @param {Set<string>} excludedExtSet - Set of file extensions to exclude (lowercase)
- * @param {Array} files - Accumulated files array (passed by reference)
- */
-function walkDirectory(dirPath, basePath, excludedFolderSet, excludedExtSet, files) {
+/** List all files below a folder, relative to it and with forward slashes. */
+function walkDirectory(root, isSkippedFolder, folder = '') {
   let entries;
   try {
-    entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    entries = fs.readdirSync(path.join(root, folder), { withFileTypes: true });
   } catch (err) {
-    // Skip directories we can't read (permission errors, etc.)
-    console.warn(`[FileScanner] Cannot read directory: ${dirPath} — ${err.message}`);
-    return;
+    console.warn(`[FileScanner] Cannot read directory: ${folder} — ${err.message}`);
+    return [];
   }
-
-  for (const entry of entries) {
-    const fullPath = path.join(dirPath, entry.name);
-
-    if (entry.isDirectory()) {
-      const dirNameLower = entry.name.toLowerCase();
-      // Skip excluded folders and standard doc/build directories
-      if (excludedFolderSet.has(entry.name) || excludedFolderSet.has(dirNameLower) || ['node_modules', 'dist', 'build', 'docs', 'coverage', '.git', '.vscode', '.idea'].includes(dirNameLower)) {
-        continue;
-      }
-      // Skip hidden directories (starting with .)
-      if (entry.name.startsWith('.') && !excludedFolderSet.has(entry.name)) {
-        continue;
-      }
-      walkDirectory(fullPath, basePath, excludedFolderSet, excludedExtSet, files);
-    } else if (entry.isFile()) {
-      const fileNameLower = entry.name.toLowerCase();
-      if (fileNameLower === 'package-lock.json' || fileNameLower === 'yarn.lock' || fileNameLower === 'pnpm-lock.yaml') {
-        continue;
-      }
-
-      const extension = path.extname(entry.name).toLowerCase();
-
-      // Skip excluded file types
-      if (excludedExtSet.has(extension)) {
-        continue;
-      }
-
-      // Skip files with no extension or that are binary-like
-      if (!extension) continue;
-
-      const language = detectLanguage(extension);
-
-      // Only include files with a recognized language/type
-      if (!language) continue;
-
-      let size = 0;
-      try {
-        const stat = fs.statSync(fullPath);
-        size = stat.size;
-      } catch {
-        // If we can't stat, still include with size 0
-      }
-
-      const relativePath = path.relative(basePath, fullPath);
-
-      files.push({
-        path: fullPath,
-        relativePath: relativePath.replace(/\\/g, '/'),
-        extension,
-        size,
-        language,
-      });
-    }
-  }
+  return entries.flatMap((entry) => {
+    const relativePath = path.posix.join(folder, entry.name);
+    if (!entry.isDirectory()) return relativePath;
+    return isSkippedFolder(entry.name) ? [] : walkDirectory(root, isSkippedFolder, relativePath);
+  });
 }
 
 /**
- * Scan a directory for source code files.
+ * Scan a directory for source code files. In a git project, files excluded by .gitignore are left out.
  * @param {string} folderPath - Absolute path to the folder to scan
  * @param {string[]} excludedFolders - Array of folder names to exclude
  * @param {string[]} excludedFileTypes - Array of file extensions to exclude (e.g., ['.jpg', '.png'])
- * @returns {{files: Array, totalCount: number, languages: Object}}
+ * @returns {Promise<{files: Array, totalCount: number, languages: Object}>}
  */
-function scanDirectory(folderPath, excludedFolders = [], excludedFileTypes = []) {
-  if (!fs.existsSync(folderPath)) {
-    throw new Error(`Directory does not exist: ${folderPath}`);
-  }
+async function scanDirectory(folderPath, excludedFolders = [], excludedFileTypes = []) {
+  if (!fs.statSync(folderPath, { throwIfNoEntry: false })?.isDirectory()) throw new Error('folderNotFound');
 
-  const stat = fs.statSync(folderPath);
-  if (!stat.isDirectory()) {
-    throw new Error(`Path is not a directory: ${folderPath}`);
-  }
-
-  // Normalize exclusion lists to sets for O(1) lookup
-  const excludedFolderSet = new Set(
-    excludedFolders.map((f) => f.replace(/[/\\]/g, '').trim())
-  );
-  const excludedExtSet = new Set(
-    excludedFileTypes.map((ext) => {
-      const e = ext.trim().toLowerCase();
-      return e.startsWith('.') ? e : `.${e}`;
-    })
-  );
+  const skippedFolders = new Set([...SKIPPED_FOLDERS, ...excludedFolders.map((name) => name.replace(/[/\\]/g, '').trim().toLowerCase())]);
+  const isSkippedFolder = (name) => name.startsWith('.') || skippedFolders.has(name.toLowerCase());
+  const skippedExtensions = new Set(excludedFileTypes.map((ext) => `.${ext.trim().toLowerCase().replace(/^\./, '')}`));
 
   const files = [];
-  walkDirectory(folderPath, folderPath, excludedFolderSet, excludedExtSet, files);
-
-  // Build language statistics
   const languages = {};
-  for (const file of files) {
-    if (file.language) {
-      languages[file.language] = (languages[file.language] || 0) + 1;
-    }
-  }
+  for (const relativePath of await listProjectFiles(folderPath) ?? walkDirectory(folderPath, isSkippedFolder)) {
+    const folders = relativePath.split('/');
+    const name = folders.pop();
+    const extension = ENV_FILE.test(name) ? '.env' : path.extname(name).toLowerCase();
+    const language = detectLanguage(extension);
+    if (!language || skippedExtensions.has(extension) || GENERATED_FILE.test(name) || folders.some(isSkippedFolder)) continue;
 
-  return {
-    files,
-    totalCount: files.length,
-    languages,
-  };
+    // git also lists links, submodules and deleted files
+    const fullPath = path.join(folderPath, relativePath);
+    const stat = fs.lstatSync(fullPath, { throwIfNoEntry: false });
+    if (!stat?.isFile()) continue;
+
+    files.push({ path: fullPath, relativePath, extension, size: stat.size, language });
+    languages[language] = (languages[language] || 0) + 1;
+  }
+  return { files, totalCount: files.length, languages };
 }
 
 module.exports = {

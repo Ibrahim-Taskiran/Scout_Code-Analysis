@@ -2,18 +2,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { scanDirectory } from '../src/main/file-scanner.js';
 import { runQuickScan } from '../src/main/quick-scanner.js';
 
 const ALL = ['security', 'performance', 'codeQuality', 'testCoverage', 'architecture'];
 let folder;
 
-const scan = (sources, options = { language: 'en' }) => {
-  const files = Object.entries(sources).map(([relativePath, content]) => {
+const scan = async (sources, options = { language: 'en' }) => {
+  for (const [relativePath, content] of Object.entries(sources)) {
     const full = path.join(folder, relativePath);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, content);
-    return { path: full, relativePath, extension: path.extname(relativePath) };
-  });
+  }
+  const { files } = await scanDirectory(folder);
   return runQuickScan(folder, files, ALL, options);
 };
 const messages = ({ issues }, category) => issues.filter((i) => i.category === category).map((i) => i.message);
@@ -57,6 +58,11 @@ describe('quick scanner', () => {
   it('scores test files against source files', async () => {
     expect((await scan({ 'src/a.js': 'a()' })).scores.testCoverage).toBe(1);
     expect((await scan({ 'src/a.js': 'a()', 'tests/a.test.js': 'a()' })).scores.testCoverage).toBe(10);
+  });
+
+  it('finds .env files but not their examples', async () => {
+    const { issues } = await scan({ 'api/.env': 'KEY=1', '.env.example': 'KEY=' });
+    expect(issues.filter((issue) => issue.category === 'security').map((issue) => issue.file)).toEqual(['api/.env']);
   });
 
   it('writes messages in the chosen language and can be cancelled', async () => {

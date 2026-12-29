@@ -51,7 +51,7 @@
     "statusReady": "Durum: Hazır",
     "engineActive": "Motor: Aktif",
     "inProgress": "Mimarisi Analiz Ediliyor",
-    "cancelScan": "🛑 Taramayı İptal Et",
+    "cancelScan": "🛑 Taramayı Durdur",
     "fileProgress": "Dosya {{index}}/{{total}} — {{file}}",
     "scanningLeaks": "Sızıntılar taranıyor...",
     "optimizingCycles": "Döngüler optimize ediliyor...",
@@ -203,11 +203,12 @@
     "outsideProject": "Dosya proje klasörünün dışında, değiştirilmedi.",
     "codeNotFound": "Bu kod dosyada bulunamadı. Dosya analizden sonra değişmiş olabilir.",
     "codeAmbiguous": "Bu kod dosyada birden fazla yerde geçiyor. Elle düzeltin.",
-    "notUtf8": "Dosya UTF-8 değil. Türkçe harfler bozulmasın diye değiştirilmedi."
+    "notUtf8": "Dosya UTF-8 değil. Türkçe harfler bozulmasın diye değiştirilmedi.",
+    "folderNotFound": "Klasör bulunamadı."
   },
   "scan": {
     "env": {
-      "message": "Ana klasörde .env dosyası var. Depoya eklenirse parolalar sızar.",
+      "message": "Projede .env dosyası var. Depoya eklenirse parolalar sızar.",
       "fix": ".gitignore dosyasına ekleyin:\n.env\n.env.*\n!.env.example"
     },
     "secret": {

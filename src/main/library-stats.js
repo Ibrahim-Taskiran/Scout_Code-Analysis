@@ -14,9 +14,9 @@ const CACHE_TTL_MS = 30000; // 30 seconds cache TTL
 /**
  * Get aggregated language statistics from all analyzed projects.
  * Scans each project folder that still exists, once per folder no matter how often it was analyzed.
- * @returns {{languages: Object, totalFiles: number, avgScore: number}}
+ * @returns {Promise<{languages: Object, totalFiles: number, avgScore: number}>}
  */
-function getLibraryStats() {
+async function getLibraryStats() {
   const projects = database.getAllProjects();
   const settings = database.getSettings();
   const languages = {};
@@ -27,7 +27,7 @@ function getLibraryStats() {
       let entry = statsCache.get(folderPath);
       if (!entry || Date.now() - entry.timestamp > CACHE_TTL_MS) {
         entry = {
-          data: scanDirectory(folderPath, settings.excludedFolders, settings.excludedFileTypes),
+          data: await scanDirectory(folderPath, settings.excludedFolders, settings.excludedFileTypes),
           timestamp: Date.now(),
         };
         statsCache.set(folderPath, entry);
