@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../contexts/LanguageContext';
 import {
   BarChart as RechartsBar,
   Bar,
@@ -10,13 +11,8 @@ import {
 } from 'recharts';
 
 export default function BarChart({ scores = {} }) {
-  const data = [
-    { category: 'Güvenlik', score: scores.security ?? 0 },
-    { category: 'Performans', score: scores.performance ?? 0 },
-    { category: 'Kod Kalitesi', score: scores.codeQuality ?? scores['code-quality'] ?? 0 },
-    { category: 'Test Kapsamı', score: scores.testCoverage ?? scores['test-coverage'] ?? 0 },
-    { category: 'Mimari', score: scores.architecture ?? 0 },
-  ];
+  const { t } = useLanguage();
+  const data = Object.entries(scores).map(([id, score]) => ({ category: t(`categories.${id}`), score }));
 
   return (
     <div style={{ width: '100%', height: '300px' }}>

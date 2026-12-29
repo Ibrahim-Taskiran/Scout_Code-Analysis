@@ -2,6 +2,9 @@
 
 const { dialog, BrowserWindow } = require('electron');
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { t } = require('./i18n');
 
 /**
  * Category emoji mapping for reports.
@@ -10,9 +13,7 @@ const CATEGORY_EMOJIS = {
   security: '🔒',
   performance: '⚡',
   codeQuality: '🧹',
-  'code-quality': '🧹',
   testCoverage: '🧪',
-  'test-coverage': '🧪',
   architecture: '🏗️',
 };
 
@@ -26,106 +27,62 @@ const SEVERITY_EMOJIS = {
   low: '🟢',
 };
 
+const formatScore = (score) => (typeof score === 'number' ? score.toFixed(1) : '?');
+const today = () => new Date().toISOString().split('T')[0];
+const safeFileName = (name) => name.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+/** File and line of a finding, as shown in the reports. */
+function location(suggestion, text) {
+  return suggestion.lineNumber
+    ? `${suggestion.filePath} (${text('results.line')} ${suggestion.lineNumber})`
+    : suggestion.filePath;
+}
+
+/** Text that warns when a report does not cover the whole project, else null. */
+function coverageNote(project, text) {
+  return project.analyzedFiles < project.totalFiles
+    ? text('results.incomplete', { analyzed: project.analyzedFiles, total: project.totalFiles })
+    : null;
+}
+
 /**
  * Generate a clean, human-readable Markdown report from analysis data.
  */
-function exportToMarkdown(projectData, analysisResults, suggestions) {
-  const lines = [];
+function exportToMarkdown(project, scores, suggestions, language) {
+  const text = (key, params) => t(language, key, params);
+  const note = coverageNote(project, text);
+  const lines = [
+    `# 🔍 ${text('report.title')}`,
+    '',
+    `- **${text('report.project')}:** ${project.name}`,
+    `- **${text('report.path')}:** \`${project.folderPath}\``,
+    `- **${text('report.date')}:** ${project.analysisDate}`,
+    `- **${text('report.mode')}:** ${text(`modes.${project.mode}`)}`,
+    ...(note ? ['', `> ⚠️ ${note}`] : []),
+    '',
+    `## 📊 ${text('results.overallScore')}: ${formatScore(project.overallScore)} / 10`,
+    '',
+    ...scores.map(({ category, score }) => (
+      `- ${CATEGORY_EMOJIS[category]} **${text(`categories.${category}`)}**: \`${formatScore(score)}/10\` ${generateScoreBar(score)}`
+    )),
+    '',
+    `## 💡 ${text('results.issues')}`,
+    '',
+  ];
 
-  // Header
-  lines.push(`# 🔍 Scout Kod Analiz & Mimari Raporu`);
-  lines.push('');
-  lines.push('---');
-  lines.push('');
+  if (suggestions.length === 0) lines.push(text('results.noIssues'), '');
+  suggestions.forEach((s, i) => {
+    lines.push(
+      `### ${i + 1}. ${SEVERITY_EMOJIS[s.severity] || '🟡'} \`${location(s, text)}\` — ${text(`categories.${s.category}`)}`,
+      '',
+      s.message,
+      ''
+    );
+    if (s.originalCode) lines.push(`**${text('results.currentCode')}:**`, '```', s.originalCode, '```', '');
+    if (s.suggestedCode) lines.push(`**${text('results.suggestedCode')}:**`, '```', s.suggestedCode, '```', '');
+  });
 
-  // Project info
-  lines.push(`📁 **Proje Adı:** ${projectData.name}`);
-  lines.push(`📂 **Klasör Yolu:** \`${projectData.folderPath}\``);
-  lines.push(`📅 **Analiz Tarihi:** ${projectData.analysisDate}`);
-
-  const modeLabel = projectData.mode === 'deep' ? 'Derin Mimari Mod' : projectData.mode === 'quick' ? 'Quick Scan (Anlık Regex)' : 'Hızlı Mod';
-  lines.push(`⚡ **Analiz Modu:** ${modeLabel}`);
-
-  if (projectData.selectedCategories && projectData.selectedCategories.length > 0) {
-    const catNames = projectData.selectedCategories.map((cat) => {
-      const emoji = CATEGORY_EMOJIS[cat] || '📊';
-      const name = cat.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-      return `${emoji} ${name}`;
-    });
-    lines.push(`🎯 **Taranan Kategoriler:** ${catNames.join(', ')}`);
-  }
-
-  lines.push('');
-  lines.push('---');
-  lines.push('');
-
-  // Overall score & category scores
-  const overallScore = typeof projectData.overallScore === 'number'
-    ? projectData.overallScore.toFixed(1)
-    : '?';
-  lines.push(`## 📊 Genel Proje Sağlık Skoru: **${overallScore} / 10**`);
-  lines.push('');
-
-  if (analysisResults && analysisResults.length > 0) {
-    lines.push('### 🏆 Kategori Skor Dağılımı');
-    lines.push('');
-    for (const result of analysisResults) {
-      const emoji = CATEGORY_EMOJIS[result.category] || '📊';
-      const name = result.category.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-      const score = typeof result.score === 'number' ? result.score.toFixed(1) : '?';
-      const bar = generateScoreBar(result.score);
-      lines.push(`- ${emoji} **${name}**: \`${score}/10\` ${bar}`);
-    }
-  }
-
-  lines.push('');
-  lines.push('---');
-  lines.push('');
-
-  // Suggestions & Issues
-  if (suggestions && suggestions.length > 0) {
-    lines.push('## 💡 Tespit Edilen İyileştirme Önerileri & Hatalar');
-    lines.push('');
-
-    for (let i = 0; i < suggestions.length; i++) {
-      const s = suggestions[i];
-      const file = s.filePath || s.file || 'Genel';
-      const lineStr = (s.lineNumber || s.line) ? ` (Satır ${s.lineNumber || s.line})` : '';
-      const category = s.category ? `[${s.category.toUpperCase()}]` : '';
-      const sevEmoji = SEVERITY_EMOJIS[(s.severity || 'medium').toLowerCase()] || '🟡';
-
-      lines.push(`### ${i + 1}. ${sevEmoji} \`${file}\`${lineStr} ${category}`);
-      lines.push(`**Sorun Açıklaması:** ${s.message || 'Açıklama bulunmuyor'}`);
-      lines.push('');
-
-      if (s.originalCode) {
-        lines.push('**Mevcut Kod:**');
-        lines.push('```');
-        lines.push(s.originalCode);
-        lines.push('```');
-        lines.push('');
-      }
-
-      if (s.suggestedCode) {
-        lines.push('**Önerilen Kod Düzeltmesi:**');
-        lines.push('```');
-        lines.push(s.suggestedCode);
-        lines.push('```');
-        lines.push('');
-      }
-    }
-
-    lines.push('---');
-    lines.push('');
-  } else {
-    lines.push('✨ **Tebrikler! Projede herhangi bir kritik sorun tespit edilmedi.**');
-    lines.push('');
-  }
-
-  // Footer
-  lines.push(`*Bu rapor Scout Code Analysis tarafından ${new Date().toISOString().split('T')[0]} tarihinde otomatik oluşturulmuştur.*`);
-  lines.push('');
-
+  lines.push(`*Scout Code Analysis, ${today()}*`, '');
   return lines.join('\n');
 }
 
@@ -240,10 +197,8 @@ function generateScoreBar(score) {
  * Open a save dialog and write markdown report.
  */
 async function saveReport(markdown, projectName, isAiPrompt = false) {
-  const date = new Date().toISOString().split('T')[0];
-  const safeName = projectName.replace(/[^a-zA-Z0-9_-]/g, '_');
   const suffix = isAiPrompt ? 'AI_Prompt' : 'Summary_Report';
-  const defaultFileName = `${safeName}_${suffix}_${date}.md`;
+  const defaultFileName = `${safeFileName(projectName)}_${suffix}_${today()}.md`;
   const dialogTitle = isAiPrompt ? 'Save AI Prompt Report (.md)' : 'Save Summary Analysis Report (.md)';
 
   const result = await dialog.showSaveDialog({
@@ -267,154 +222,104 @@ async function saveReport(markdown, projectName, isAiPrompt = false) {
   }
 }
 
+/** Escape text for HTML: code from the analyzed project must never become markup in the report. */
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/**
+ * Build the HTML page that is printed to PDF.
+ */
+function buildReportHtml(project, scores, suggestions, language) {
+  const text = (key, params) => escapeHtml(t(language, key, params));
+  const note = coverageNote(project, text);
+  const scoreColor = (score) => (score >= 7 ? '#10b981' : score >= 4 ? '#f59e0b' : '#ef4444');
+  const severityColor = { critical: '#ef4444', high: '#f97316', medium: '#f59e0b', low: '#10b981' };
+
+  const scoresHtml = scores.map(({ category, score }) => `
+    <div class="row"><span>${text(`categories.${category}`)}</span><span>${formatScore(score)} / 10</span></div>
+    <div class="track"><div style="width: ${score * 10}%; background: ${scoreColor(score)};"></div></div>
+  `).join('');
+
+  const suggestionsHtml = suggestions.map((s) => `
+    <div class="issue">
+      <div class="row">
+        <code>📄 ${escapeHtml(location(s, text))}</code>
+        <span class="severity" style="background: ${severityColor[s.severity] || '#f59e0b'}">${escapeHtml(s.severity)}</span>
+      </div>
+      <p>${escapeHtml(s.message)}</p>
+      ${s.originalCode ? `<pre><b>${text('results.currentCode')}:</b>\n${escapeHtml(s.originalCode)}</pre>` : ''}
+      ${s.suggestedCode ? `<pre class="fix"><b>${text('results.suggestedCode')}:</b>\n${escapeHtml(s.suggestedCode)}</pre>` : ''}
+    </div>
+  `).join('') || `<p>${text('results.noIssues')}</p>`;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: system-ui, sans-serif; font-size: 13px; color: #1f2937; margin: 0; padding: 24px; background: #fafafa; }
+    .header { background: #1e1e2d; color: #fff; padding: 24px; border-radius: 12px; }
+    h1 { margin: 0 0 12px; font-size: 24px; }
+    h2 { font-size: 16px; margin: 24px 0 12px; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px; }
+    .row { display: flex; justify-content: space-between; align-items: center; font-weight: 600; margin-bottom: 4px; }
+    .overall { font-size: 32px; font-weight: 900; color: #ef4444; }
+    .track { height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; margin-bottom: 12px; }
+    .track div { height: 100%; }
+    .issue { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin-bottom: 14px; page-break-inside: avoid; }
+    .severity { color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
+    pre { font-size: 11px; background: #f3f4f6; padding: 8px; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    pre.fix { background: #ecfdf5; color: #065f46; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🔍 ${text('report.title')}</h1>
+    <div>${text('report.project')}: ${escapeHtml(project.name)}</div>
+    <div>${text('report.path')}: ${escapeHtml(project.folderPath)}</div>
+    <div>${text('report.date')}: ${escapeHtml(project.analysisDate)}</div>
+    <div>${text('report.mode')}: ${text(`modes.${project.mode}`)}</div>
+  </div>
+  ${note ? `<p>⚠️ ${note}</p>` : ''}
+  <h2 class="row"><span>${text('results.overallScore')}</span><span class="overall">${formatScore(project.overallScore)} / 10</span></h2>
+  ${scoresHtml}
+  <h2>${text('results.issues')}</h2>
+  ${suggestionsHtml}
+</body>
+</html>`;
+}
+
 /**
  * Generate PDF report and open save dialog.
  */
-async function savePdfReport(projectData, analysisResults, suggestions) {
-  const modeLabel = projectData.mode === 'deep' ? 'Derin Mimari Mod' : projectData.mode === 'quick' ? 'Quick Scan (Anlık Regex)' : 'Hızlı Mod';
-  const overallScore = typeof projectData.overallScore === 'number' ? projectData.overallScore.toFixed(1) : '?';
-
-  let scoresHtml = '';
-  if (analysisResults && analysisResults.length > 0) {
-    scoresHtml = Object.values(analysisResults).map(r => {
-      const name = r.category.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-      const score = typeof r.score === 'number' ? r.score.toFixed(1) : '?';
-      const pct = Math.round((r.score / 10) * 100);
-      return `
-        <div style="margin-bottom: 12px;">
-          <div style="display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; margin-bottom: 4px;">
-            <span>${name}</span>
-            <span>${score} / 10</span>
-          </div>
-          <div style="width: 100%; height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden;">
-            <div style="width: ${pct}%; height: 100%; background: ${r.score >= 7 ? '#10b981' : r.score >= 4 ? '#f59e0b' : '#ef4444'}; border-radius: 4px;"></div>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  let suggestionsHtml = '';
-  if (suggestions && suggestions.length > 0) {
-    suggestionsHtml = suggestions.map((s, idx) => {
-      const file = s.filePath || s.file || 'Genel';
-      const lineStr = (s.lineNumber || s.line) ? ` (Satır ${s.lineNumber || s.line})` : '';
-      const sev = (s.severity || 'medium').toLowerCase();
-      const badgeColor = sev === 'critical' ? '#ef4444' : sev === 'high' ? '#f97316' : '#f59e0b';
-
-      return `
-        <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin-bottom: 14px; page-break-inside: avoid;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-family: monospace; font-size: 12px; font-weight: 700; color: #374151;">📄 ${file}${lineStr}</span>
-            <span style="background: ${badgeColor}; color: #ffffff; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-transform: uppercase;">${sev}</span>
-          </div>
-          <div style="font-size: 13px; color: #1f2937; margin-bottom: 8px; line-height: 1.4;">${s.message || ''}</div>
-          ${s.originalCode ? `<div style="font-family: monospace; font-size: 11px; background: #f3f4f6; color: #4b5563; padding: 8px; border-radius: 4px; margin-bottom: 6px; white-space: pre-wrap; overflow-x: auto;"><strong>Mevcut Kod:</strong>\n${s.originalCode}</div>` : ''}
-          ${s.suggestedCode ? `<div style="font-family: monospace; font-size: 11px; background: #ecfdf5; color: #065f46; padding: 8px; border-radius: 4px; white-space: pre-wrap; overflow-x: auto;"><strong>Önerilen Kod:</strong>\n${s.suggestedCode}</div>` : ''}
-        </div>
-      `;
-    }).join('');
-  } else {
-    suggestionsHtml = '<div style="text-align: center; color: #10b981; padding: 20px; font-weight: 600;">✨ Tebrikler! Projede herhangi bir kritik sorun bulunamadı.</div>';
-  }
-
-  const html = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <title>Scout Kod Analiz Raporu</title>
-      <style>
-        body { font-family: system-ui, -apple-system, sans-serif; color: #1f2937; margin: 0; padding: 24px; background: #fafafa; }
-        .header { background: #1e1e2d; color: #ffffff; padding: 24px; border-radius: 12px; margin-bottom: 24px; }
-        .header h1 { margin: 0 0 12px 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
-        .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; opacity: 0.9; }
-        .score-card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; margin-bottom: 24px; display: flex; align-items: center; justify-content: space-between; }
-        .score-val { font-size: 42px; font-weight: 900; color: #ef4444; line-height: 1; }
-        .section-title { font-size: 16px; font-weight: 800; margin: 24px 0 12px 0; color: #111827; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px; }
-        .footer { text-align: center; font-size: 11px; color: #9ca3af; margin-top: 32px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <h1>🔍 Scout Code Analysis & Mimari Özet Raporu</h1>
-        <div class="meta-grid">
-          <div><strong>📁 Proje:</strong> ${projectData.name}</div>
-          <div><strong>📅 Tarih:</strong> ${projectData.analysisDate}</div>
-          <div><strong>📂 Yol:</strong> ${projectData.folderPath}</div>
-          <div><strong>⚡ Mod:</strong> ${modeLabel}</div>
-        </div>
-      </div>
-
-      <div class="score-card">
-        <div>
-          <div style="font-size: 12px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px;">Genel Proje Sağlık Skoru</div>
-          <div style="font-size: 13px; color: #4b5563; margin-top: 4px;">Tüm kategorilerin ağırlıklı ortalaması</div>
-        </div>
-        <div class="score-val">${overallScore} <span style="font-size: 18px; color: #9ca3af; font-weight: 600;">/ 10</span></div>
-      </div>
-
-      <div class="section-title">📊 Kategori Skor Dağılımı</div>
-      <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
-        ${scoresHtml}
-      </div>
-
-      <div class="section-title">💡 Tespit Edilen İyileştirme Önerileri & Hatalar</div>
-      ${suggestionsHtml}
-
-      <div class="footer">
-        Scout Code Analysis Desktop App tarafından ${new Date().toISOString().split('T')[0]} tarihinde oluşturulmuştur.
-      </div>
-    </body>
-    </html>
-  `;
-
-  let win = new BrowserWindow({
+async function savePdfReport(project, scores, suggestions, language) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scout-report-'));
+  const win = new BrowserWindow({
     show: false,
-    webPreferences: { nodeIntegration: false },
+    webPreferences: { sandbox: true, javascript: false },
   });
 
   try {
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    const pdfBuffer = await win.webContents.printToPDF({
-      printBackground: true,
-      pageSize: 'A4',
-      margins: { marginType: 'default' },
-    });
-
-    const date = new Date().toISOString().split('T')[0];
-    const safeName = projectData.name.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const defaultFileName = `${safeName}_Ozet_Rapor_${date}.pdf`;
+    // A file, because a data: URL is limited to 2 MB
+    const htmlPath = path.join(dir, 'report.html');
+    fs.writeFileSync(htmlPath, buildReportHtml(project, scores, suggestions, language), 'utf-8');
+    await win.loadFile(htmlPath);
+    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' });
 
     const result = await dialog.showSaveDialog({
-      title: 'Özet Raporu PDF Olarak Kaydet',
-      defaultPath: defaultFileName,
-      filters: [
-        { name: 'PDF Files', extensions: ['pdf'] },
-        { name: 'All Files', extensions: ['*'] },
-      ],
+      defaultPath: `${safeFileName(project.name)}_Report_${today()}.pdf`,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
+    if (result.canceled || !result.filePath) return { canceled: true };
 
-    if (result.canceled || !result.filePath) {
-      win.close();
-      win = null;
-      return { canceled: true };
-    }
-
-    fs.writeFileSync(result.filePath, pdfBuffer);
-    win.close();
-    win = null;
+    fs.writeFileSync(result.filePath, pdf);
     return { canceled: false, filePath: result.filePath };
-  } catch (err) {
-    if (win) {
-      win.close();
-      win = null;
-    }
-    throw new Error(`PDF oluşturma hatası: ${err.message}`);
+  } finally {
+    win.destroy();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
 module.exports = {
+  buildReportHtml,
   exportToMarkdown,
   exportToAiPrompt,
   saveReport,

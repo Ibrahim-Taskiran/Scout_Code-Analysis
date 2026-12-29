@@ -38,7 +38,9 @@ function initDatabase() {
       mode TEXT,
       selectedCategories TEXT,
       overallScore REAL DEFAULT 0,
-      version INTEGER DEFAULT 1
+      version INTEGER DEFAULT 1,
+      analyzedFiles INTEGER,
+      totalFiles INTEGER
     );
 
     CREATE TABLE IF NOT EXISTS analysis_results (
@@ -63,6 +65,11 @@ function initDatabase() {
       FOREIGN KEY(projectId) REFERENCES projects(id) ON DELETE CASCADE
     );
   `);
+
+  // Databases made before these columns existed
+  if (!db.pragma('table_info(projects)').some((column) => column.name === 'totalFiles')) {
+    db.exec('ALTER TABLE projects ADD COLUMN analyzedFiles INTEGER; ALTER TABLE projects ADD COLUMN totalFiles INTEGER;');
+  }
 
   // Migration from legacy JSON database if present
   migrateFromJsonIfExist();
@@ -172,10 +179,6 @@ function migrateFromJsonIfExist() {
   }
 }
 
-function getDb() {
-  return db;
-}
-
 function getOrCreateSettings() {
   const row = db.prepare('SELECT * FROM settings WHERE id = 1 LIMIT 1').get();
   if (!row) {
@@ -248,54 +251,56 @@ function getProjectById(projectId) {
   };
 }
 
-function createProject(project) {
-  const categoriesStr = Array.isArray(project.selectedCategories)
-    ? JSON.stringify(project.selectedCategories)
-    : typeof project.selectedCategories === 'string'
-    ? project.selectedCategories
-    : '[]';
+/**
+ * Save a finished analysis with its scores and issues in one transaction.
+ * @param {Object} project - Row of the projects table without id and date
+ * @param {Object} scores - Score of each category
+ * @param {Array} issues - Findings: { file, category, severity, message, originalCode, suggestedCode, line }
+ * @returns {number} The new project ID
+ */
+function saveReport(project, scores, issues) {
+  return db.transaction(() => {
+    const { lastInsertRowid: projectId } = db.prepare(`
+      INSERT INTO projects (name, folderPath, analysisDate, mode, selectedCategories, overallScore, analyzedFiles, totalFiles)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      project.name,
+      project.folderPath,
+      new Date().toISOString().split('T')[0],
+      project.mode,
+      JSON.stringify(project.selectedCategories),
+      project.overallScore,
+      project.analyzedFiles,
+      project.totalFiles
+    );
 
-  const dateStr = project.analysisDate || new Date().toISOString().split('T')[0];
+    const insertScore = db.prepare('INSERT INTO analysis_results (projectId, category, score) VALUES (?, ?, ?)');
+    for (const [category, score] of Object.entries(scores)) {
+      insertScore.run(projectId, category, score);
+    }
 
-  const info = db.prepare(`
-    INSERT INTO projects (name, folderPath, analysisDate, mode, selectedCategories, overallScore, version)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    project.name,
-    project.folderPath,
-    dateStr,
-    project.mode,
-    categoriesStr,
-    project.overallScore || 0,
-    project.version || 1
-  );
-
-  return info.lastInsertRowid;
+    const insertIssue = db.prepare(`
+      INSERT INTO suggestions (projectId, filePath, category, severity, message, suggestedCode, originalCode, lineNumber)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const issue of issues) {
+      insertIssue.run(
+        projectId,
+        issue.file,
+        issue.category,
+        issue.severity,
+        issue.message,
+        issue.suggestedCode ?? null,
+        issue.originalCode ?? null,
+        issue.line ?? null
+      );
+    }
+    return Number(projectId);
+  })();
 }
 
-function updateProject(projectId, updates) {
-  const p = getProjectById(projectId);
-  if (!p) return;
-
-  const merged = { ...p, ...updates };
-  const categoriesStr = Array.isArray(merged.selectedCategories)
-    ? JSON.stringify(merged.selectedCategories)
-    : merged.selectedCategories;
-
-  db.prepare(`
-    UPDATE projects
-    SET name = ?, folderPath = ?, analysisDate = ?, mode = ?, selectedCategories = ?, overallScore = ?, version = ?
-    WHERE id = ?
-  `).run(
-    merged.name,
-    merged.folderPath,
-    merged.analysisDate,
-    merged.mode,
-    categoriesStr,
-    merged.overallScore,
-    merged.version,
-    Number(projectId)
-  );
+function renameProject(projectId, name) {
+  db.prepare('UPDATE projects SET name = ? WHERE id = ?').run(name, Number(projectId));
 }
 
 function deleteProject(projectId) {
@@ -308,99 +313,26 @@ function deleteProject(projectId) {
 }
 
 function getAnalysisResults(projectId) {
-  const rows = db.prepare('SELECT * FROM analysis_results WHERE projectId = ? LIMIT 100').all(Number(projectId));
-  return rows.map((r) => ({
-    ...r,
-    issues: r.issues ? JSON.parse(r.issues) : [],
-  }));
+  return db.prepare('SELECT category, score FROM analysis_results WHERE projectId = ?').all(Number(projectId));
 }
 
-function saveAnalysisResults(projectId, results) {
-  const id = Number(projectId);
-  db.transaction(() => {
-    db.prepare('DELETE FROM analysis_results WHERE projectId = ?').run(id);
-    const insertStmt = db.prepare(`
-      INSERT INTO analysis_results (projectId, category, score, issues)
-      VALUES (?, ?, ?, ?)
-    `);
-    for (const result of results) {
-      insertStmt.run(
-        id,
-        result.category,
-        result.score || 0,
-        JSON.stringify(result.issues || [])
-      );
-    }
-  })();
-}
-
+/** Findings of a report, the most severe first. */
 function getSuggestions(projectId) {
-  const rows = db.prepare('SELECT * FROM suggestions WHERE projectId = ? LIMIT 1000').all(Number(projectId));
-  return rows;
-}
-
-function saveSuggestion(suggestion) {
-  const info = db.prepare(`
-    INSERT INTO suggestions (projectId, filePath, category, severity, message, suggestedCode, originalCode, lineNumber)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    Number(suggestion.projectId),
-    suggestion.filePath || null,
-    suggestion.category || null,
-    suggestion.severity || null,
-    suggestion.message || null,
-    suggestion.suggestedCode || null,
-    suggestion.originalCode || null,
-    suggestion.lineNumber || null
-  );
-  return info.lastInsertRowid;
-}
-
-function saveSuggestions(projectId, suggestions) {
-  const id = Number(projectId);
-  db.transaction(() => {
-    db.prepare('DELETE FROM suggestions WHERE projectId = ?').run(id);
-    const insertStmt = db.prepare(`
-      INSERT INTO suggestions (projectId, filePath, category, severity, message, suggestedCode, originalCode, lineNumber)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    for (const s of suggestions) {
-      insertStmt.run(
-        id,
-        s.filePath || null,
-        s.category || null,
-        s.severity || null,
-        s.message || null,
-        s.suggestedCode || null,
-        s.originalCode || null,
-        s.lineNumber || null
-      );
-    }
-  })();
-}
-
-function closeDatabase() {
-  if (db) {
-    db.close();
-    db = null;
-  }
+  return db.prepare(`
+    SELECT * FROM suggestions WHERE projectId = ?
+    ORDER BY CASE lower(severity) WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id
+  `).all(Number(projectId));
 }
 
 module.exports = {
   initDatabase,
-  getDb,
-  getOrCreateSettings,
   getAllProjects,
   getProjectById,
-  createProject,
-  updateProject,
+  saveReport,
+  renameProject,
   deleteProject,
   getAnalysisResults,
-  saveAnalysisResults,
   getSuggestions,
-  saveSuggestion,
-  saveSuggestions,
   getSettings,
   saveSettings,
-  closeDatabase,
 };

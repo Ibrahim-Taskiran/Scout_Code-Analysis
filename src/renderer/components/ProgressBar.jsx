@@ -1,7 +1,7 @@
 import React from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 
-export default function ProgressBar({ percent = 0, currentFile = '', fileIndex = 0, totalFiles = 0, onCancel, mode = 'deep', modelName }) {
+export default function ProgressBar({ phase, percent = 0, currentFile, fileIndex, totalFiles, model, onCancel, mode }) {
   const { t } = useLanguage();
 
   return (
@@ -11,10 +11,10 @@ export default function ProgressBar({ percent = 0, currentFile = '', fileIndex =
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span className={`badge ${mode === 'quick' ? 'badge-gray' : mode === 'deep' ? 'badge-red' : 'badge-gray'}`} style={mode === 'quick' ? { backgroundColor: 'rgba(0,230,118,0.2)', color: '#00E676' } : {}}>
-              {mode.toUpperCase()} MODE
+              {t(`modes.${mode}`)}
             </span>
             <span className="font-mono text-muted" style={{ fontSize: '0.85rem' }}>
-              {mode === 'quick' ? 'Static Regex Engine (No AI)' : modelName || (mode === 'deep' ? 'deepseek-coder-v2:16b' : 'deepseek-coder:6.7b')}
+              {model}
             </span>
           </div>
           <h1 style={{ fontSize: '1.8rem', fontWeight: 800 }}>{t('analysis.inProgress')}</h1>
@@ -56,7 +56,9 @@ export default function ProgressBar({ percent = 0, currentFile = '', fileIndex =
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span className="scanning-pulse" style={{ color: 'var(--primary)', fontSize: '1.2rem' }}>🔄</span>
             <span className="font-mono" style={{ fontSize: '0.9rem' }}>
-              {t('analysis.fileProgress', { index: fileIndex, total: totalFiles, file: currentFile || '...' })}
+              {phase === 'scanning' && t('analysis.scanningFolder')}
+              {phase === 'downloading' && t('analysis.downloadingModel', { model })}
+              {!phase && t('analysis.fileProgress', { index: fileIndex, total: totalFiles, file: currentFile })}
             </span>
           </div>
 

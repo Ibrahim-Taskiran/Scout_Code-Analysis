@@ -1,54 +1,43 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { errorText, useLanguage } from '../contexts/LanguageContext';
 
 export default function Setup() {
-  const [status, setStatus] = useState('checking'); // checking, installing, pulling, done
-  const [progressMsg, setProgressMsg] = useState('Ollama bağlantısı kontrol ediliyor...');
+  const [status, setStatus] = useState('checking'); // checking, missing, installing, done
+  const [message, setMessage] = useState({ key: 'setup.checking' });
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (!window.electronAPI) return;
 
     checkStatus();
-
-    const removeListener = window.electronAPI.onOllamaInstallProgress((data) => {
-      setProgressMsg(data.message || 'Kurulum devam ediyor...');
+    return window.electronAPI.onOllamaInstallProgress(({ step, ...params }) => {
+      setMessage({ key: `setup.${step}`, params });
     });
-
-    return () => removeListener();
   }, []);
 
+  const finish = () => {
+    setStatus('done');
+    setMessage({ key: 'setup.ready' });
+    setTimeout(() => navigate('/'), 1500);
+  };
+
   const checkStatus = async () => {
-    try {
-      const res = await window.electronAPI.checkOllama();
-      if (res.running) {
-        setStatus('done');
-        setProgressMsg('Ollama aktif ve hazır!');
-        setTimeout(() => navigate('/'), 1500);
-      } else {
-        setStatus('ready-to-install');
-        setProgressMsg('Ollama kurulu değil veya çalışmıyor.');
-      }
-    } catch (err) {
-      setStatus('ready-to-install');
-      setProgressMsg('Ollama bağlantısı kurulamadı.');
-    }
+    const { running } = await window.electronAPI.checkOllama();
+    if (running) return finish();
+    setStatus('missing');
+    setMessage({ key: 'setup.missing' });
   };
 
   const handleStartSetup = async () => {
     setStatus('installing');
-    setProgressMsg('Ollama otomatik indiriliyor ve kuruluyor...');
     try {
       await window.electronAPI.installOllama();
-      setStatus('pulling');
-      setProgressMsg('Gerekli yapay zeka modelleri çekiliyor (deepseek-coder)...');
-      await window.electronAPI.pullModel('deepseek-coder:6.7b');
-      setStatus('done');
-      setProgressMsg('Kurulum tamamlandı! Gösterge paneline aktarılıyorsunuz...');
-      setTimeout(() => navigate('/'), 2000);
+      finish();
     } catch (err) {
-      setStatus('error');
-      setProgressMsg(`Kurulum hatası: ${err.message}`);
+      setStatus('missing');
+      setMessage({ error: err.message });
     }
   };
 
@@ -98,7 +87,7 @@ export default function Setup() {
             Scout Code Analysis
           </h1>
           <p className="text-muted" style={{ fontSize: '0.95rem', marginTop: '6px' }}>
-            Yerel AI motoru kurulum sihirbazı
+            {t('setup.subtitle')}
           </p>
         </div>
 
@@ -112,17 +101,18 @@ export default function Setup() {
             fontSize: '0.9rem',
           }}
         >
-          {progressMsg}
+          {message.error ? errorText(t, message.error) : t(message.key, message.params)}
         </div>
 
-        {status === 'ready-to-install' && (
-          <button className="btn btn-primary" onClick={handleStartSetup} style={{ width: '100%', padding: '14px' }}>
-            Tek Tıkla Otomatik Kurulumu Başlat
-          </button>
-        )}
-
-        {status === 'done' && (
-          <div style={{ color: 'var(--success)', fontWeight: 700 }}>✅ Hazır!</div>
+        {status === 'missing' && (
+          <>
+            <button className="btn btn-primary" onClick={handleStartSetup} style={{ width: '100%', padding: '14px' }}>
+              {t('setup.startSetup')}
+            </button>
+            <button className="btn btn-secondary" onClick={() => navigate('/')} style={{ width: '100%', padding: '14px' }}>
+              {t('setup.skip')}
+            </button>
+          </>
         )}
       </div>
     </div>

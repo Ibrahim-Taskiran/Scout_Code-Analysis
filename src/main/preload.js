@@ -27,14 +27,13 @@ const electronAPI = {
   clearChatHistory: () => ipcRenderer.invoke('chat:clearHistory'),
 
   // Export
-  exportReport: (projectId) => ipcRenderer.invoke('export:report', { projectId }),
+  exportReport: (projectId, language) => ipcRenderer.invoke('export:report', { projectId, language }),
   exportAiPrompt: (projectId) => ipcRenderer.invoke('export:aiPrompt', { projectId }),
-  exportPdf: (projectId) => ipcRenderer.invoke('export:pdf', { projectId }),
+  exportPdf: (projectId, language) => ipcRenderer.invoke('export:pdf', { projectId, language }),
 
   // Ollama & Setup
   checkOllama: () => ipcRenderer.invoke('ollama:check'),
   installOllama: () => ipcRenderer.invoke('ollama:install'),
-  pullModel: (modelName) => ipcRenderer.invoke('ollama:pullModel', { modelName }),
 
   // Auto-Fix
   generateFix: (data) => ipcRenderer.invoke('autofix:generate', data),

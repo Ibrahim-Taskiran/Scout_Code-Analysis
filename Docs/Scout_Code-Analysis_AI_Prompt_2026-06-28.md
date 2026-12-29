@@ -6,7 +6,7 @@
 
 ## 📌 PROJECT METADATA
 - **Project Name**: `Scout_Code-Analysis`
-- **Project Root Path**: `C:\Users\ibrah\Documents\GitHub\Scout_Code-Analysis`
+- **Project Root Path**: `Scout_Code-Analysis`
 - **Analysis Date**: `2026-06-28`
 - **Scan Mode**: `Fast Analysis`
 - **Overall Health Score**: `6.8/10`

@@ -1,6 +1,8 @@
 'use strict';
 
-const MAX_CHUNK_SIZE = 3000; // lines
+// About 4000 tokens at 3 characters per token. With the instructions and the answer (NUM_PREDICT)
+// this fits in NUM_CTX of ollama-service.js.
+const MAX_CHUNK_CHARS = 12000;
 
 /**
  * Language-specific regex patterns for function/class boundaries.
@@ -113,195 +115,79 @@ function getBoundaryPatterns(language) {
 }
 
 /**
- * Find line indices that represent function/class boundaries.
- * @param {string[]} lines - Array of source code lines
- * @param {string} language - Programming language
- * @returns {number[]} Sorted array of boundary line indices
- */
-function findBoundaries(lines, language) {
-  const patterns = getBoundaryPatterns(language);
-  const boundaries = [0]; // Always include the start
-
-  if (patterns.length === 0) {
-    return boundaries;
-  }
-
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trimStart();
-    for (const pattern of patterns) {
-      if (pattern.test(trimmed)) {
-        boundaries.push(i);
-        break;
-      }
-    }
-  }
-
-  return [...new Set(boundaries)].sort((a, b) => a - b);
-}
-
-/**
- * Split file content into chunks at logical boundaries.
+ * Split file content into chunks that fit in the model's context window.
+ * Cuts at a function or class start if there is one in the second half of the chunk,
+ * else at a blank line there, else where the chunk is full.
  * @param {string} fileContent - The entire file content
  * @param {string} language - Programming language name
  * @returns {string[]} Array of code chunks
  */
 function chunkFile(fileContent, language) {
-  const lines = fileContent.split('\n');
+  if (fileContent.length <= MAX_CHUNK_CHARS) return [fileContent];
 
-  // If file is small enough, return as a single chunk
-  if (lines.length <= MAX_CHUNK_SIZE) {
-    return [fileContent];
-  }
+  const patterns = getBoundaryPatterns(language);
+  const lines = fileContent.split('\n').flatMap((line) => (
+    line.length < MAX_CHUNK_CHARS ? line : line.match(new RegExp(`.{1,${MAX_CHUNK_CHARS - 1}}`, 'gs'))
+  ));
 
   const chunks = [];
-
-  // Strategy 1: Try splitting at function/class boundaries
-  const boundaries = findBoundaries(lines, language);
-
-  if (boundaries.length > 1) {
-    let currentChunkLines = [];
-
-    for (let i = 0; i < boundaries.length; i++) {
-      const start = boundaries[i];
-      const end = i + 1 < boundaries.length ? boundaries[i + 1] : lines.length;
-      const segment = lines.slice(start, end);
-
-      // Check if adding this segment exceeds MAX_CHUNK_SIZE
-      if (currentChunkLines.length + segment.length > MAX_CHUNK_SIZE && currentChunkLines.length > 0) {
-        chunks.push(currentChunkLines.join('\n'));
-        currentChunkLines = segment;
-      } else {
-        currentChunkLines.push(...segment);
-      }
-    }
-
-    if (currentChunkLines.length > 0) {
-      chunks.push(currentChunkLines.join('\n'));
-    }
-
-    // Validate: if we got reasonable chunks, return them
-    if (chunks.length > 1) {
-      return chunks;
-    }
-  }
-
-  // Strategy 2: Split at blank lines
-  const blankLineChunks = splitAtBlankLines(lines);
-  if (blankLineChunks.length > 1) {
-    return blankLineChunks;
-  }
-
-  // Strategy 3: Last resort — split every MAX_CHUNK_SIZE lines
-  return splitEveryN(lines, MAX_CHUNK_SIZE);
-}
-
-/**
- * Split lines at blank line boundaries, respecting MAX_CHUNK_SIZE.
- * @param {string[]} lines
- * @returns {string[]}
- */
-function splitAtBlankLines(lines) {
-  const chunks = [];
-  let currentChunkLines = [];
+  let start = 0; // first line of the current chunk
+  let size = 0;
+  let boundaryCut = 0;
+  let blankCut = 0;
 
   for (let i = 0; i < lines.length; i++) {
-    currentChunkLines.push(lines[i]);
-
-    // Check if we're at a blank line and the chunk is large enough
-    if (lines[i].trim() === '' && currentChunkLines.length >= MAX_CHUNK_SIZE / 2) {
-      if (currentChunkLines.length > 0) {
-        chunks.push(currentChunkLines.join('\n'));
-        currentChunkLines = [];
-      }
+    while (size + lines[i].length + 1 > MAX_CHUNK_CHARS) {
+      const cut = boundaryCut || blankCut || i;
+      chunks.push(lines.slice(start, cut).join('\n'));
+      start = cut;
+      size = lines.slice(cut, i).reduce((sum, line) => sum + line.length + 1, 0);
+      boundaryCut = 0;
+      blankCut = 0;
     }
-
-    // Force split if we exceed MAX_CHUNK_SIZE
-    if (currentChunkLines.length >= MAX_CHUNK_SIZE) {
-      chunks.push(currentChunkLines.join('\n'));
-      currentChunkLines = [];
+    if (size > MAX_CHUNK_CHARS / 2) {
+      const trimmed = lines[i].trimStart();
+      if (patterns.some((pattern) => pattern.test(trimmed))) boundaryCut = i;
+      else if (!trimmed) blankCut = i;
     }
+    size += lines[i].length + 1;
   }
-
-  if (currentChunkLines.length > 0) {
-    chunks.push(currentChunkLines.join('\n'));
-  }
-
+  chunks.push(lines.slice(start).join('\n'));
   return chunks;
 }
 
 /**
- * Split lines into chunks of exactly N lines.
- * @param {string[]} lines
- * @param {number} n
- * @returns {string[]}
+ * Merge several results into one: average the scores, concatenate the issues.
+ * @param {Array<{scores: Object, issues: Array}>} results
+ * @returns {{scores: Object, issues: Array}}
  */
-function splitEveryN(lines, n) {
-  const chunks = [];
-  for (let i = 0; i < lines.length; i += n) {
-    const chunk = lines.slice(i, Math.min(i + n, lines.length));
-    chunks.push(chunk.join('\n'));
+function mergeResults(results) {
+  const byCategory = {};
+  for (const { scores } of results) {
+    for (const [category, score] of Object.entries(scores)) {
+      (byCategory[category] ??= []).push(score);
+    }
   }
-  return chunks;
+  return {
+    scores: Object.fromEntries(Object.entries(byCategory).map(([category, scores]) => [category, average(scores)])),
+    issues: results.flatMap((result) => result.issues),
+  };
 }
 
-/**
- * Merge analysis results from multiple chunks into a single result.
- * Averages scores and concatenates issues/suggestions.
- * @param {Array} chunkResults - Array of {scores, issues, suggestions}
- * @returns {{scores: Object, issues: Array, suggestions: Array}}
- */
-function mergeResults(chunkResults) {
-  if (!chunkResults || chunkResults.length === 0) {
-    return { scores: {}, issues: [], suggestions: [] };
-  }
+/** Round to one decimal. */
+function round1(number) {
+  return Math.round(number * 10) / 10;
+}
 
-  if (chunkResults.length === 1) {
-    return chunkResults[0];
-  }
-
-  // Merge scores: average across all chunks
-  const scoreAccumulator = {};
-  const scoreCounts = {};
-
-  for (const result of chunkResults) {
-    if (result.scores) {
-      for (const [category, score] of Object.entries(result.scores)) {
-        if (typeof score === 'number') {
-          scoreAccumulator[category] = (scoreAccumulator[category] || 0) + score;
-          scoreCounts[category] = (scoreCounts[category] || 0) + 1;
-        }
-      }
-    }
-  }
-
-  const scores = {};
-  for (const category of Object.keys(scoreAccumulator)) {
-    scores[category] = Math.round(
-      (scoreAccumulator[category] / scoreCounts[category]) * 10
-    ) / 10;
-  }
-
-  // Merge issues: concatenate all
-  const issues = [];
-  for (const result of chunkResults) {
-    if (Array.isArray(result.issues)) {
-      issues.push(...result.issues);
-    }
-  }
-
-  // Merge suggestions: concatenate all
-  const suggestions = [];
-  for (const result of chunkResults) {
-    if (Array.isArray(result.suggestions)) {
-      suggestions.push(...result.suggestions);
-    }
-  }
-
-  return { scores, issues, suggestions };
+/** Average with one decimal. */
+function average(numbers) {
+  return round1(numbers.reduce((a, b) => a + b, 0) / numbers.length);
 }
 
 module.exports = {
-  MAX_CHUNK_SIZE,
+  MAX_CHUNK_CHARS,
+  average,
   chunkFile,
   mergeResults,
+  round1,
 };

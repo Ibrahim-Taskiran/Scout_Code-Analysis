@@ -3,8 +3,6 @@
    "Local AI Architect" Theme from Docs/Arayüz
    ========================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
-
 :root {
   /* Red & Black Theme Colors */
   --primary: #FF0000;
@@ -85,7 +83,7 @@
 }
 
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter Variable', sans-serif;
   background-color: var(--bg-primary);
   color: var(--text-primary);
   line-height: 1.5;
@@ -94,11 +92,11 @@ body {
 }
 
 h1, h2, h3, h4, .font-geist {
-  font-family: 'Geist', 'Inter', sans-serif;
+  font-family: 'Geist Variable', 'Inter Variable', sans-serif;
 }
 
 code, pre, .font-mono, .font-code {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'JetBrains Mono Variable', monospace;
 }
 
 /* Scrollbar */

@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
+import { useLanguage } from '../contexts/LanguageContext';
 
 export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, onDeleteRun }) {
+  const { t } = useLanguage();
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!runs || runs.length === 0) return null;
 
   // Primary project name from the first run
-  const projectName = runs[0].name || 'Proje';
+  const projectName = runs[0].name;
 
   // Latest run (first in list as projects are ordered by date DESC)
   const latestRun = runs[0];
@@ -37,7 +39,7 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
         style={{
           cursor: 'pointer',
           display: 'flex',
-          justify: 'space-between',
+          justifyContent: 'space-between',
           alignItems: 'flex-start',
           userSelect: 'none',
         }}
@@ -61,7 +63,7 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
                 {projectName}
               </h3>
               <span className="badge badge-gray font-mono" style={{ fontSize: '0.7rem', backgroundColor: 'rgba(255,255,255,0.08)' }}>
-                {runs.length} Analiz
+                {t('dashboard.runs', { count: runs.length })}
               </span>
             </div>
             <p
@@ -92,13 +94,13 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
               border: `2px solid ${scoreColor}`,
               display: 'flex',
               alignItems: 'center',
-              justify: 'center',
+              justifyContent: 'center',
               fontWeight: 900,
               fontSize: '1rem',
               color: scoreColor,
               flexShrink: 0,
             }}
-            title="Son Analiz Skoru"
+            title={t('dashboard.latestScore')}
           >
             {latestScore ? latestScore.toFixed(1) : 'N/A'}
           </div>
@@ -120,7 +122,7 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
           }}
         >
           <div className="text-muted font-mono" style={{ fontSize: '0.73rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            📜 Geçmiş Analiz Kayıtları ({runs.length}):
+            {t('dashboard.history', { count: runs.length })}
           </div>
 
           {runs.map((run) => {
@@ -136,7 +138,7 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
                 key={run.id}
                 style={{
                   display: 'flex',
-                  justify: 'space-between',
+                  justifyContent: 'space-between',
                   alignItems: 'center',
                   padding: '10px 12px',
                   backgroundColor: 'var(--surface-lowest)',
@@ -173,7 +175,7 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
                     onClick={() => onSelectRun(run.id)}
                     style={{ padding: '4px 10px', fontSize: '0.75rem' }}
                   >
-                    👁️ Rapor
+                    {t('dashboard.openReport')}
                   </button>
                   <button
                     onClick={(e) => {
@@ -190,7 +192,7 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
                     }}
                     onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--primary)')}
                     onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
-                    title="Bu Analizi Sil"
+                    title={t('dashboard.deleteRun')}
                   >
                     🗑️
                   </button>

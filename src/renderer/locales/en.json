@@ -3,32 +3,33 @@
     "dashboard": "Dashboard",
     "analysis": "Analysis",
     "settings": "Settings",
-    "setup": "Setup",
     "overview": "Overview",
     "security": "Security",
     "performance": "Performance",
     "architecture": "Architecture",
     "runScan": "▶ Run Scan",
     "systemSettings": "System Settings",
-    "analysisEngine": "Analysis Engine"
+    "analysisEngine": "Analysis Engine",
+    "report": "Report",
+    "backToDashboard": "← Back to Dashboard"
   },
   "dashboard": {
-    "welcome": "Welcome",
-    "subtitle": "Analyze your code securely and free with local AI.",
-    "newAnalysis": "New Analysis",
     "recentAnalyses": "Recent Project Analyses",
-    "languageStats": "Language Statistics",
     "languageProfile": "Language Profile",
-    "quickStats": "Quick Stats",
-    "totalProjects": "Total Analyzed Projects",
     "averageScore": "Average Score",
     "totalFiles": "Total Files Scanned",
     "noProjects": "No analyzed projects found yet.",
     "startFirst": "Select Project Folder",
-    "systemStatus": "System: Stable"
+    "systemStatus": "System: Stable",
+    "totalFolders": "Project Folders",
+    "confirmDelete": "Delete this analysis report?",
+    "runs": "Analyses: {{count}}",
+    "history": "📜 Past Analyses ({{count}}):",
+    "latestScore": "Latest Score",
+    "openReport": "👁️ Report",
+    "deleteRun": "Delete This Analysis"
   },
   "analysis": {
-    "title": "Code Analysis",
     "startTitle": "Start Code Architecture Scan",
     "startSubtitle": "Configure parameters to start automated AI analysis.",
     "step1Title": "1. Select Project Folder",
@@ -36,15 +37,12 @@
     "step3Title": "3. Select Analysis Categories",
     "noFolder": "No folder selected...",
     "browseFolder": "📁 Browse Folder",
-    "quickScan": "QUICK SCAN",
     "modeQuick": "QUICK SCAN",
     "quickBadge": "REGEX",
     "quickDesc": "Instant regex & string pattern matching scan. Uses no AI models, zero RAM/CPU load.",
-    "fastScan": "FAST SCAN",
     "modeFast": "FAST SCAN",
     "fastBadge": "SUMMARY",
     "fastDesc": "Summary scan for security & performance. Auto-downloads missing models.",
-    "deepArchitect": "DEEP ARCHITECT",
     "modeDeep": "DEEP ARCHITECT",
     "deepBadge": "AUTO-FIX",
     "deepDesc": "In-depth architectural scan with live Auto-Fix code correction. Auto-downloads missing models.",
@@ -61,7 +59,9 @@
     "engineLog": "ANALYSIS ENGINE LOG",
     "logConnected": "Local Ollama vector database connected.",
     "logTokenizing": "Tokenizing project files...",
-    "logAnalyzing": "Processing code blocks [{{percent}}% completed]"
+    "logAnalyzing": "Processing code blocks [{{percent}}% completed]",
+    "scanningFolder": "Scanning the folder...",
+    "downloadingModel": "Downloading {{model}}..."
   },
   "categories": {
     "security": "Security",
@@ -76,22 +76,57 @@
     "architectureDesc": "Modularity, dependency layers"
   },
   "results": {
-    "title": "Analysis Results",
     "overallScore": "Overall Score",
     "radarTitle": "Category Breakdown",
     "barTitle": "Category Comparison",
     "issues": "Detected Issues",
-    "suggestions": "Improvement Suggestions",
-    "export": "Export Report (.md)",
     "fix": "Fix (Auto-Fix)",
-    "fixSelected": "Batch Auto-Fix Selected",
     "critical": "Critical",
     "high": "High",
     "medium": "Medium",
     "low": "Low",
-    "file": "File",
     "line": "Line",
-    "askBot": "Ask Bot"
+    "askBot": "Ask Bot",
+    "exportPdf": "📕 Summary Report (.pdf)",
+    "exportMd": "📄 Summary Report (.md)",
+    "exportAi": "🤖 AI Prompt (.md)",
+    "exportAiHint": "A report made to hand to an AI assistant that fixes the issues",
+    "save": "Save",
+    "renameHint": "Click to rename",
+    "points": "/ 10 points",
+    "byCategory": "Issues by Category",
+    "byCategoryHint": "Issues are grouped by type and sorted by severity.",
+    "fixCount": "🛠️ Fix {{count}} Selected Issues",
+    "noIssues": "✨ No issues found",
+    "categoryScore": "Category score",
+    "issueCount": "Issues: {{count}}",
+    "placeCount": "Places: {{count}}",
+    "incomplete": "This report is incomplete: {{analyzed}} of {{total}} files could be reviewed. The score covers only those files.",
+    "loadFailed": "Could Not Load the Report",
+    "loading": "Loading results...",
+    "currentCode": "Current Code",
+    "suggestedCode": "Suggested Code",
+    "fixHint": "This is the change suggested by the model. If you approve it, your file is updated and the old version is backed up.",
+    "reject": "Reject",
+    "approve": "Approve and Apply",
+    "fixApplied": "The change was applied. Backup of the old file:\n{{path}}",
+    "confirmBulk": "{{count}} issues will be fixed without showing each change. Every changed file is backed up first. Continue?",
+    "bulkDone": "{{fixed}} of {{total}} issues were fixed.",
+    "askPrompt": "How can I solve this issue?\nFile: {{file}}\nCategory: {{category}}\nIssue: {{message}}",
+    "ready": "Report Ready",
+    "groups": {
+      "general": "General Improvements",
+      "input": "Input Validation & Injection",
+      "errors": "Error Handling",
+      "secrets": "Sensitive Data",
+      "loops": "Loops & Algorithms",
+      "memory": "Memory & System Resources",
+      "functions": "Functions & Structure",
+      "duplication": "Duplication",
+      "unused": "Unused Declarations",
+      "dependencies": "Layers & Dependencies",
+      "layout": "Project Layout"
+    }
   },
   "settings": {
     "title": "Engine & System Settings",
@@ -113,19 +148,21 @@
     "statusLoaded": "Settings Loaded"
   },
   "setup": {
-    "title": "System Setup",
     "subtitle": "Checking local AI engine and models for Scout.",
-    "stepOllama": "Checking Ollama Engine",
-    "stepModels": "Downloading Models",
     "startSetup": "Start Setup",
-    "completed": "Setup Completed!",
-    "redirecting": "Redirecting to dashboard..."
+    "checking": "Checking the Ollama connection...",
+    "missing": "Ollama is not installed or not running.",
+    "ready": "Ollama is up and ready!",
+    "downloading": "Downloading Ollama... {{percent}}%",
+    "installing": "Installing Ollama...",
+    "pulling": "Downloading the model {{model}}... {{percent}}%",
+    "pullDone": "The model {{model}} is ready.",
+    "skip": "Continue without AI (Quick Scan only)"
   },
   "sidebar": {
     "engineStatus": "Engine Status",
     "active": "Active",
     "scanning": "Scanning",
-    "defaultModel": "Default Model",
     "expand": "Expand",
     "collapse": "Collapse"
   },
@@ -134,13 +171,96 @@
     "placeholder": "Type your question here...",
     "send": "Send",
     "stop": "⏹️ Stop",
-    "clear": "Clear",
     "expand": "▼ EXPAND",
     "collapse": "▲ COLLAPSE",
     "writing": "Writing...",
     "initialMsg": "Hello! I am your Scout AI code assistant. Feel free to ask me anything about your code or analysis results.",
     "suggest1": "How can I improve my security score?",
-    "suggest2": "What is the most critical issue?",
-    "suggest3": "What projects can I build with these languages?"
+    "suggest2": "What is the most critical issue?"
+  },
+  "modes": {
+    "quick": "Quick Scan (no model)",
+    "fast": "Fast Mode",
+    "deep": "Deep Mode"
+  },
+  "report": {
+    "title": "Scout Code Analysis Report",
+    "project": "Project",
+    "path": "Folder",
+    "date": "Date",
+    "mode": "Mode"
+  },
+  "errors": {
+    "title": "Error",
+    "alreadyRunning": "An analysis is already running.",
+    "noCategories": "Select at least one category.",
+    "noFiles": "The selected folder has no files to review.",
+    "noModel": "No Ollama model is installed. Choose one in Settings.",
+    "ollamaUnreachable": "Ollama is not running. Start Ollama and try again, or use Quick Scan, which needs no model.",
+    "installManually": "Install Ollama by hand on this system: https://ollama.com/download",
+    "reportNotFound": "Report not found.",
+    "fileNotFound": "The file no longer exists.",
+    "outsideProject": "The file is outside the project folder and was not changed.",
+    "codeNotFound": "This code was not found in the file. The file may have changed since the analysis.",
+    "codeAmbiguous": "This code occurs more than once in the file. Fix it by hand.",
+    "notUtf8": "The file is not UTF-8. It was not changed, to keep its letters intact."
+  },
+  "scan": {
+    "env": {
+      "message": "There is a .env file in the root folder. If it is committed, its passwords leak.",
+      "fix": "Add to .gitignore:\n.env\n.env.*\n!.env.example"
+    },
+    "secret": {
+      "message": "Password or secret written in the code.",
+      "fix": "Read the value from an environment variable, and change the old password."
+    },
+    "apiKey": {
+      "message": "API key written in the code.",
+      "fix": "Read the key from an environment variable, and revoke the old key."
+    },
+    "eval": {
+      "message": "Use of eval(): text from outside can run as code.",
+      "fix": "Use a safe parser such as JSON.parse instead of eval()."
+    },
+    "logSecret": {
+      "message": "console.log that may print sensitive data.",
+      "fix": "Delete this line, or do not print the sensitive value."
+    },
+    "nestedLoop": {
+      "message": "{{depth}} nested loops. This gets very slow as the data grows.",
+      "fix": "Replace the lookup in the inner loop with a Map or Set."
+    },
+    "syncFs": {
+      "message": "Synchronous file access blocks the whole app until it ends.",
+      "fix": "Use the asynchronous version in fs.promises."
+    },
+    "sqlLimit": {
+      "message": "SQL query without LIMIT.",
+      "fix": "Add LIMIT to the query."
+    },
+    "emptyCatch": {
+      "message": "An empty catch block hides the error.",
+      "fix": "Handle the error, or at least log it."
+    },
+    "longFunction": {
+      "message": "The function '{{name}}' is too long ({{length}} lines).",
+      "fix": "Split the function into smaller ones."
+    },
+    "tests": {
+      "message": "Test files: {{tests}}, for {{sources}} source files.",
+      "fix": "Write tests for the riskiest files first."
+    },
+    "readme": {
+      "message": "The project has no README.",
+      "fix": "Add a README.md that says what the project does and how to run it."
+    },
+    "bigFile": {
+      "message": "The file is very large ({{lines}} lines).",
+      "fix": "Split the file into smaller ones by topic."
+    },
+    "cycle": {
+      "message": "Circular dependency: {{cycle}}",
+      "fix": "Move the shared code to a third module."
+    }
   }
 }
