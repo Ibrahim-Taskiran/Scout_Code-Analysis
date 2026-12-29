@@ -160,7 +160,7 @@
     "installing": "Installing Ollama...",
     "pulling": "Downloading the model {{model}}... {{percent}}%",
     "pullDone": "The model {{model}} is ready.",
-    "skip": "Continue without AI (Quick Scan only)"
+    "skip": "Continue without AI (only the modes that need no model)"
   },
   "sidebar": {
     "engineStatus": "Engine Status",
@@ -311,5 +311,8 @@
     "light": "Light: {{tag}} ({{sizeGB}} GB, needs {{memoryGB}} GB of memory, {{licence}})",
     "balanced": "Balanced: {{tag}} ({{sizeGB}} GB, needs {{memoryGB}} GB of memory, {{licence}})",
     "strong": "Strong, trained for code: {{tag}} ({{sizeGB}} GB, needs {{memoryGB}} GB of memory, {{licence}})"
+  },
+  "notification": {
+    "complete": "{{name}}: analysis complete"
   }
 }

@@ -1,6 +1,7 @@
 'use strict';
 
 const { Notification } = require('electron');
+const { t } = require('./i18n');
 
 /**
  * Send an OS notification.
@@ -26,16 +27,15 @@ function sendNotification(title, body) {
  * Send a formatted notification when analysis is complete.
  * @param {string} projectName - Name of the analyzed project
  * @param {number} score - Overall analysis score (0-10)
+ * @param {string} language - 'tr' or 'en'
  */
-function notifyAnalysisComplete(projectName, score) {
-  const formattedScore = typeof score === 'number' ? score.toFixed(1) : '?';
+function notifyAnalysisComplete(projectName, score, language) {
   sendNotification(
-    `${projectName} analysis complete ✅`,
-    `Overall Score: ${formattedScore}/10`
+    t(language, 'notification.complete', { name: projectName }),
+    `${t(language, 'results.overallScore')}: ${score.toFixed(1)} / 10`
   );
 }
 
 module.exports = {
-  sendNotification,
   notifyAnalysisComplete,
 };

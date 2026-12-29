@@ -62,7 +62,7 @@ async function startAnalysis(config, send) {
   }
 
   send('analysis:complete', { projectId });
-  notifyAnalysisComplete(path.basename(config.folderPath), overallScore);
+  notifyAnalysisComplete(path.basename(config.folderPath), overallScore, config.language);
   return projectId;
 }
 

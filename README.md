@@ -1,94 +1,71 @@
-# 🛡️ Scout Code Analysis — Local AI Architect
+# 🛡️ Scout Code Analysis
 
-![Scout AI Banner](https://img.shields.io/badge/Scout_AI-Local_Architect-FF0000?style=for-the-badge&logo=electron&logoColor=white)
-![Electron](https://img.shields.io/badge/Electron-v34.0-47848F?style=for-the-badge&logo=electron&logoColor=white)
-![React](https://img.shields.io/badge/React-v18.3-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Ollama](https://img.shields.io/badge/Ollama-Local_AI-000000?style=for-the-badge&logo=ollama&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
+![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Ollama](https://img.shields.io/badge/Ollama-Local_AI-000000?logo=ollama&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
 
-> **Scout Code Analysis (Local AI Architect)**, yazılım projelerinizi **%100 yerel yapay zeka modelleri (Ollama)** kullanarak tarayan, güvenlik zafiyetlerini, performans darboğazlarını ve mimari hataları tespit edip tek tıkla otomatik düzelten (**Auto-Fix**) yeni nesil masaüstü kod analiz platformudur.
+Scout, bir proje klasörünü bilgisayarınızda çalışan bir yapay zekâ modeliyle ([Ollama](https://ollama.com)) inceleyen masaüstü uygulamasıdır. Güvenlik, performans, kod kalitesi, test ve mimari sorunlarını bulur, düzeltme önerir ve isterseniz düzeltmeyi dosyaya uygular. Kodunuz bilgisayarınızdan çıkmaz. Arayüz Türkçe ve İngilizcedir.
 
----
+![Analiz modları](Docs/ekran-goruntuleri/modlar.png)
 
-## ✨ Öne Çıkan Özellikler
+## Modlar
 
-### 🚀 1. Çift Tarama Modu (Fast & Deep Mode)
-- ⚡ **Fast Mode (Hızlı Mod):** Kod tabanınızı saniyeler içinde tarar, özet güvenlik ve kalite raporu sunar. Sorunların yanında yer alan **`💬 Bot'a Sor`** butonu ile AI asistanından anında tavsiye alabilirsiniz.
-- 🔍 **Deep Mode (Derin Mod):** Projenizdeki tüm fonksiyonları ve mantıksal akışları detaylıca inceler. Onay kutuları ile seçtiğiniz veya tüm sorunları **`🛠️ Seçilenleri Toplu Düzelt`** butonuyla otomatik olarak kodunuza uygular.
+| Mod | Ne yapar | Model gerekir mi |
+|---|---|---|
+| 🚀 **Hızlı Tarama** | Sabit kurallarla saniyeler içinde tarar. | Hayır |
+| 📢 **Yayın Öncesi Kontrol** | Projeyi herkese açmadan önce parolaları, anahtar dosyalarını, lisansı, hata ayıklama kalıntılarını, kişisel yolları, tehlikeli çağrıları ve eski commit'lerdeki gizli bilgileri denetler. | Hayır |
+| 🔀 **Değişiklikleri İncele** | Yalnız seçtiğiniz dala göre değişen satırları inceler. Commit edilmemiş ve yeni dosyalar da dahildir. | Evet |
+| ⚡ **Hızlı Mod** | Dosya başına en önemli sorunları listeler. | Evet |
+| 🔍 **Derin Mod** | Daha ayrıntılı inceler. | Evet |
 
-### 📊 2. 5 Dikey Kategori Kanban Kurulu & Akordeon Klasörler
-- Tespit edilen tüm sorunlar 5 dikey sütunda kategorize edilir: **Güvenlik 🔒**, **Performans ⚡**, **Kod Kalitesi 🧹**, **Test Kapsamı 🧪** ve **Mimari 🏗️**.
-- **Önem Sıralaması & Puan Katkısı:** Sorunlar önem derecesine göre (`Critical`, `High`, `Medium`, `Low`) dizilir ve düzeltildiğinde projenize sağlayacağı katkı (**`+2.5 Puan`**, **`+1.5 Puan`**) canlı olarak hesaplanır.
-- **Alt Kategoriler (Collapsible Accordions):** Karmaşıklığı önlemek için sorunlar varsayılan olarak kapalı akordeon klasörlerinde tutulur; kullanıcı dilediğinde tıklar ve detayları inceler.
+Derin Mod ve Değişiklikleri İncele modunda bulunan sorunları tek tek ya da toplu düzeltebilirsiniz. Scout her dosyayı değiştirmeden önce yedekler. Yapay zekâ yanılabilir, bu yüzden düzeltmeleri commit etmeden önce okuyun.
 
-### 🤖 3. Bağlam Duyarlı Canlı AI Chatbot (Scout AI Assistant)
-- Projenizin yapısına, taranan dosyalarına ve tespit edilen tüm sorunlarına **tam bağlam hakimiyeti** olan dahili sohbet asistanı.
-- Akışlı yanıt alma ve dilediğiniz an canlı durdurma (**`⏹️ Durdur`**) desteği.
+## Diğer özellikler
 
-### 📦 4. Otomatik Model İndirme (On-Demand Auto-Pull)
-- Ayarlar menüsünden veya sistem üzerinden henüz bilgisayarınızda yüklü olmayan herhangi bir modeli (`qwen2.5-coder:1.5b`, `qwen2.5-coder:3b`, `mistral:7b`, `deepseek-coder:6.7b`, `deepseek-coder-v2:16b`) seçtiğinizde, uygulama terminal komutuna gerek kalmadan modeli arka planda **otomatik indirir** ve ekranda canlı ilerleme gösterir.
+- **Aynı kodu iki kez incelemez.** Modelin yanıtlarını saklar. Sonraki analizde yalnız değişen kod modele gider.
+- **`.gitignore` dosyasına uyar.** Belgeleri, JSON verilerini ve `.env` dosyalarını modele göndermez.
+- **En riskli dosyadan başlar.** Analizi yarıda durdurursanız o ana kadar incelenen dosyaların raporu kalır.
+- **Rapor verir.** PDF, Markdown veya başka bir yapay zekâya verilecek hazır bir prompt olarak kaydedebilirsiniz.
+- **Sohbet.** Rapordaki sorunları yerel modele sorabilirsiniz.
 
-### ✏️ 5. Özel Analiz İsimlendirme & Geçmiş Yönetimi
-- Gerçekleştirilen analizlere dilediğiniz an kalem simgesine tıklayarak özel isimler (**ör: "Jarvis 1. Analiz"**) verebilir, geçmiş analizleri ve rapor özetlerini dilediğiniz zaman görüntüleyebilirsiniz.
+![Rapor](Docs/ekran-goruntuleri/rapor.png)
 
-### 🎨 6. Red & Black Modern Tasarım Sistemi
-- Yüksek performanslı Dark ve Light tema desteği, cam efekti (Glassmorphism), dinamik grafikler (Radar & Bar Chart) ve modern tipografi.
+## Modeller
 
----
+Modeli Ayarlar sayfasından seçersiniz. Bilgisayarda yoksa Scout indirir. Ollama'da kurulu başka modelleri de kullanabilirsiniz.
 
-## 🛠️ Teknolojik Mimari (Tech Stack)
+| Model | Boyut | Bellek | Lisans |
+|---|---|---|---|
+| `qwen3.5:4b` (varsayılan) | 3,3 GB | 8 GB | Apache-2.0 |
+| `qwen3.5:9b` | 6,6 GB | 16 GB | Apache-2.0 |
+| `ornith-1.5:9b` | 6,6 GB | 16 GB | MIT |
 
-- **Frontend & UI:** React 18, Vite, React Router v6, Recharts (Radar & Bar Grafikleri)
-- **Desktop Framework:** Electron 34, IPC (Inter-Process Communication)
-- **AI Engine & Service:** Ollama REST API, Dynamic Stream Reader, AbortController
-- **Styling:** Custom Vanilla CSS Design Tokens (Red & Black Theme, Geist & JetBrains Mono Fonts)
-- **Data Persistence:** Local JSON File DB (Scout Database Architecture)
+6 GB ekran kartı belleğinde 4b modeli tamamen karta sığar. 9b modellerinin bir bölümü işlemcide çalışır, bu yüzden daha yavaştır. Liste [`src/main/models.json`](src/main/models.json) dosyasındadır.
 
----
+## Çalıştırma
 
-## 💻 Kurulum ve Çalıştırma
+[Node.js](https://nodejs.org) 24 gerekir. Yapay zekâ modları için Ollama da gerekir; kurulu değilse Scout Windows ve macOS'ta kurmayı önerir.
 
-### Gereksinimler
-1. **Node.js** (v18 veya üzeri)
-2. **Ollama** (Bilgisayarınızda kurulu ve çalışır durumda olmalıdır: [ollama.com](https://ollama.com))
-
-### Adım 1: Projeyi Klonlayın
 ```bash
 git clone https://github.com/Ibrahim-Taskiran/Scout_Code-Analysis.git
 cd Scout_Code-Analysis
-```
-
-### Adım 2: Bağımlılıkları Yükleyin
-```bash
 npm install
-```
-
-### Adım 3: Geliştirici Modunda Çalıştırın
-```bash
-npm run dev
-```
-
-### Adım 4: Production (Üretim) Sürümünü Derleyin
-```bash
-npm run build
 npm start
 ```
 
----
+| Komut | Ne yapar |
+|---|---|
+| `npm run dev` | Geliştirme modunda açar, değişiklikler hemen görünür |
+| `npm test` | Testleri çalıştırır (Ollama gerekmez) |
+| `npm run dist` | `release/` klasöründe kurulum dosyası oluşturur |
 
-## 📖 Kullanım Kılavuzu
+## Yapı
 
-1. **Uygulamayı Başlatın:** Ana ekranda taranan toplam proje ve ortalama skor istatistiklerini görüntüleyin.
-2. **Yeni Tarama Başlatın:** `▶ Run Scan` veya `Analiz` menüsünden taranacak proje klasörünü seçin.
-3. **Mod ve Kategori Seçin:** **Fast Mode** veya **Deep Mode** arasından seçim yapın, incelemek istediğiniz kategorileri işaretleyin.
-4. **Raporu İnceleyin ve Düzeltin:**
-   - Sorunları dikey sütunlar altında inceleyin.
-   - **Deep Mode'da:** Seçtiğiniz hataları tek tıkla `🛠️ Seçilenleri Toplu Düzelt` diyerek kodunuza uygulayın.
-   - **Fast Mode'da:** Sorunun yanındaki `💬 Bot'a Sor` butonuna basarak AI asistanından tavsiye alın.
-5. **Raporu Dışa Aktarın:** `📥 Raporu İndir (.md)` butonuna basarak detaylı analizi Markdown formatında kaydedin.
+- `src/main`: Electron ana süreci. Dosya tarama, sabit kurallar, Ollama bağlantısı, düzeltme, rapor ve SQLite veritabanı burada.
+- `src/renderer`: React arayüzü. Metinler `locales/tr.json` ve `locales/en.json` dosyalarında.
+- `tests`: Vitest testleri. Ollama yerine sahte bir sunucu kullanırlar.
 
----
+## Lisans
 
-## 📜 Lisans
-
-Bu proje **MIT Lisansı** ile lisanslanmıştır. Detaylar için [LICENSE](LICENSE) dosyasına göz atabilirsiniz.
+[MIT](LICENSE)
