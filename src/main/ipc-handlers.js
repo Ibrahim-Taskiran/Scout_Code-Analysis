@@ -8,6 +8,7 @@ const ollamaInstaller = require('./ollama-installer');
 const analysisEngine = require('./analysis-engine');
 const autoFixService = require('./auto-fix-service');
 const exportService = require('./export-service');
+const { listBranches } = require('./git');
 const { getLibraryStats } = require('./library-stats');
 const { buildChatPrompt } = require('./prompts/chatbot-prompt');
 
@@ -53,6 +54,10 @@ function registerIpcHandlers(mainWindow) {
     }
 
     return { canceled: false, filePath: result.filePaths[0] };
+  });
+
+  ipcMain.handle('git:branches', async (_event, { folderPath }) => {
+    return listBranches(folderPath);
   });
 
   // ──────────────────────────────────

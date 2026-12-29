@@ -151,15 +151,9 @@ export default function ProjectFolderCard({ folderPath, runs = [], onSelectRun, 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                   <span
                     className="badge font-mono"
-                    style={
-                      run.mode === 'quick'
-                        ? { backgroundColor: 'rgba(0,230,118,0.2)', color: '#00E676', fontSize: '0.68rem' }
-                        : run.mode === 'deep'
-                        ? { backgroundColor: 'rgba(255,0,0,0.2)', color: '#FF0000', fontSize: '0.68rem' }
-                        : { backgroundColor: 'rgba(255,214,0,0.2)', color: '#FFD600', fontSize: '0.68rem' }
-                    }
+                    style={{ backgroundColor: 'var(--surface-highest)', fontSize: '0.68rem' }}
                   >
-                    {run.mode === 'deep' ? '🔍 DEEP' : run.mode === 'quick' ? '🚀 QUICK' : '⚡ FAST'}
+                    {t(`modes.${run.mode}`)}
                   </span>
                   <span className="text-muted font-mono" style={{ fontSize: '0.75rem' }}>
                     📅 {run.analysisDate || 'N/A'}

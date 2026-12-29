@@ -168,6 +168,35 @@ describe('analysis engine', () => {
     expect(reports()[0].issues.map((issue) => issue.filePath)).not.toContain('.env');
   });
 
+  it('reviews only the lines that changed against a branch', async () => {
+    const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'ignore' });
+    const lines = Array.from({ length: 200 }, (_, i) => `const v${i + 1} = eval(x);`);
+    write('ğ b.js', lines.join('\n'));
+    write('same.js', 'const s = 1;');
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-qm', 'one');
+    git('switch', '-qc', 'work');
+    lines[149] = 'const changed = eval(y);';
+    write('ğ b.js', lines.join('\n'));
+    git('commit', '-qam', 'two');
+    write('new.js', 'const n = eval(z);');
+
+    const finding = (originalCode) => ({ category: 'security', severity: 'high', message: 'm', originalCode, suggestedCode: '' });
+    ollama = await startMockOllama({
+      answer: () => review([finding('const v140 = eval(x);'), finding('const changed = eval(y);'), finding('const n = eval(z);')]),
+    });
+    await start({ mode: 'changes', base: 'main' });
+
+    expect(reviewedFiles().toSorted()).toEqual(['new.js', 'ğ b.js']);
+    const { prompt } = ollama.generated.find((request) => request.prompt.includes('File: ğ b.js'));
+    expect(prompt).toContain('const v140 = ');
+    expect(prompt).not.toContain('const v100 = ');
+    expect(reports()[0].issues.map((issue) => [issue.filePath, issue.lineNumber]).toSorted()).toEqual([['new.js', 1], ['ğ b.js', 150]]);
+
+    await expect(start({ mode: 'changes', base: '--output=x' })).rejects.toThrow('unknownBranch');
+  });
+
   it('refuses a second analysis while one is running', async () => {
     write('a.js', 'const a = 1;');
     ollama = await startMockOllama({ answer: () => review() });

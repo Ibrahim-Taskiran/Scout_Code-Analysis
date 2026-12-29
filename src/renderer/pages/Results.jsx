@@ -242,7 +242,7 @@ export default function Results() {
   }
 
   const { project, categoryScores = {}, suggestions = [] } = data;
-  const isDeepMode = project.mode === 'deep';
+  const isDeepMode = ['deep', 'changes'].includes(project.mode);
 
   // Group and sort suggestions into Kanban Columns by Category & Priority
   const categorizedSuggestions = {};

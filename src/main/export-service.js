@@ -102,8 +102,7 @@ function exportToAiPrompt(projectData, analysisResults, suggestions) {
   lines.push(`- **Project Name**: \`${projectData.name}\``);
   lines.push(`- **Project Root Path**: \`${projectData.folderPath}\``);
   lines.push(`- **Analysis Date**: \`${projectData.analysisDate}\``);
-  const modeLabel = projectData.mode === 'deep' ? 'Deep Analysis' : projectData.mode === 'quick' ? 'Quick Scan (Regex)' : 'Fast Analysis';
-  lines.push(`- **Scan Mode**: \`${modeLabel}\``);
+  lines.push(`- **Scan Mode**: \`${t('en', `modes.${projectData.mode}`)}\``);
   const overallScore = typeof projectData.overallScore === 'number' ? projectData.overallScore.toFixed(1) : '?';
   lines.push(`- **Overall Health Score**: \`${overallScore}/10\``);
   lines.push('');

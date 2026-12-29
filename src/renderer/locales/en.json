@@ -37,15 +37,12 @@
     "step3Title": "3. Select Analysis Categories",
     "noFolder": "No folder selected...",
     "browseFolder": "📁 Browse Folder",
-    "modeQuick": "QUICK SCAN",
-    "quickBadge": "REGEX",
-    "quickDesc": "Instant regex & string pattern matching scan. Uses no AI models, zero RAM/CPU load.",
-    "modeFast": "FAST SCAN",
+    "quickBadge": "NO MODEL",
+    "quickDesc": "Scans in seconds with fixed rules. Needs no Ollama.",
     "fastBadge": "SUMMARY",
-    "fastDesc": "Summary scan for security & performance. Auto-downloads missing models.",
-    "modeDeep": "DEEP ARCHITECT",
+    "fastDesc": "Short AI review: the most serious problems of each file.",
     "deepBadge": "AUTO-FIX",
-    "deepDesc": "In-depth architectural scan with live Auto-Fix code correction. Auto-downloads missing models.",
+    "deepDesc": "Detailed AI review with automatic fixes.",
     "deselectAll": "Deselect All",
     "selectAll": "Select All",
     "statusReady": "Status: Ready",
@@ -61,7 +58,13 @@
     "logTokenizing": "Tokenizing project files...",
     "logAnalyzing": "Processing code blocks [{{percent}}% completed]",
     "scanningFolder": "Scanning the folder...",
-    "downloadingModel": "Downloading {{model}}..."
+    "downloadingModel": "Downloading {{model}}...",
+    "publishBadge": "NO MODEL",
+    "publishDesc": "Before you make a project public: checks for secrets, licence, debug leftovers, personal paths and old commits.",
+    "changesBadge": "GIT",
+    "changesDesc": "Reviews only the lines that changed against a branch. Uses the deep mode model and suggests fixes.",
+    "baseBranch": "Branch to compare with",
+    "notGit": "Choose a git project for this mode."
   },
   "categories": {
     "security": "Security",
@@ -179,9 +182,11 @@
     "suggest2": "What is the most critical issue?"
   },
   "modes": {
-    "quick": "Quick Scan (no model)",
+    "quick": "Quick Scan",
     "fast": "Fast Mode",
-    "deep": "Deep Mode"
+    "deep": "Deep Mode",
+    "publish": "Pre-publish Check",
+    "changes": "Review Changes"
   },
   "report": {
     "title": "Scout Code Analysis Report",
@@ -204,7 +209,9 @@
     "codeNotFound": "This code was not found in the file. The file may have changed since the analysis.",
     "codeAmbiguous": "This code occurs more than once in the file. Fix it by hand.",
     "notUtf8": "The file is not UTF-8. It was not changed, to keep its letters intact.",
-    "folderNotFound": "The folder was not found."
+    "folderNotFound": "The folder was not found.",
+    "noChanges": "There are no changes to review against this branch.",
+    "unknownBranch": "This branch no longer exists. Choose the folder again."
   },
   "scan": {
     "env": {
@@ -262,6 +269,47 @@
     "cycle": {
       "message": "Circular dependency: {{cycle}}",
       "fix": "Move the shared code to a third module."
+    },
+    "license": {
+      "message": "The project has no licence file. Without one, nobody may legally use the code.",
+      "fix": "Add a LICENSE file, for example MIT."
+    },
+    "history": {
+      "message": "Old commits may hold a secret: {{name}}. Deleting the file is not enough, it stays visible in the history.",
+      "fix": "First revoke the key. Then remove the file from the history (git filter-repo), or publish the project in a new repository."
+    },
+    "personalPath": {
+      "message": "Personal folder path: it shows a user name and does not work on other computers.",
+      "fix": "Use a relative path or an environment variable."
+    },
+    "dangerousCall": {
+      "message": "Dangerous use: \"{{call}}\". It is a security hole when outside data gets here.",
+      "fix": "Use the safe alternative, or check the data first."
+    },
+    "onlyTest": {
+      "message": "Leftover .only: the other tests do not run.",
+      "fix": "Delete .only."
+    },
+    "debugger": {
+      "message": "Leftover debug statement that stops the program.",
+      "fix": "Delete this line."
+    },
+    "todo": {
+      "message": "Note about unfinished work.",
+      "fix": "Finish it, or open a GitHub issue and delete the note."
+    },
+    "consoleLog": {
+      "message": "The file has {{count}} console.log calls.",
+      "fix": "Delete the ones that were for debugging."
+    },
+    "keyFile": {
+      "message": "A key file is in the project and .gitignore does not exclude it.",
+      "fix": "Move the file out of the project or add it to .gitignore. If it was shared before, replace the key."
     }
+  },
+  "models": {
+    "light": "Light: {{tag}} ({{sizeGB}} GB, needs {{memoryGB}} GB of memory, {{licence}})",
+    "balanced": "Balanced: {{tag}} ({{sizeGB}} GB, needs {{memoryGB}} GB of memory, {{licence}})",
+    "strong": "Strong, trained for code: {{tag}} ({{sizeGB}} GB, needs {{memoryGB}} GB of memory, {{licence}})"
   }
 }

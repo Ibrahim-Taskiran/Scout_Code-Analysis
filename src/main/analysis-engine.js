@@ -8,10 +8,15 @@ const { average, chunkFile, mergeResults } = require('./chunking-service');
 const { CATEGORIES, buildAnalysisPrompt, buildAnalysisSchema } = require('./prompts/analysis-prompt');
 const ollamaService = require('./ollama-service');
 const database = require('./database');
+const { listChanges } = require('./git');
 const { notifyAnalysisComplete } = require('./notification-service');
 const { runQuickScan, sortByRisk } = require('./quick-scanner');
 
-const MODES = ['quick', 'fast', 'deep'];
+const MODES = ['quick', 'publish', 'changes', 'fast', 'deep'];
+const PUBLISH_CATEGORIES = ['security', 'codeQuality', 'architecture'];
+
+/** Lines around a change that the model sees too. */
+const CONTEXT_LINES = 30;
 const MAX_FILE_BYTES = 1048576;
 
 /** Documents and data that a code review says nothing useful about. Quick scan still checks them. */
@@ -24,7 +29,8 @@ let current = null;
  * Analyze a project folder and save the report.
  * @param {Object} config - Analysis configuration
  * @param {string} config.folderPath - Absolute path to the folder to analyze
- * @param {string} config.mode - 'fast', 'deep', or 'quick'
+ * @param {string} config.mode - One of MODES. 'quick' and 'publish' need no model
+ * @param {string} [config.base] - For the mode 'changes': the branch to compare with
  * @param {string[]} config.categories - Array of selected category keys
  * @param {string} config.language - 'tr' or 'en', the language of the findings
  * @param {Function} send - Sends an event to the renderer: (channel, data)
@@ -63,20 +69,30 @@ async function startAnalysis(config, send) {
 async function analyze(config, signal, onProgress) {
   const { folderPath, mode } = config;
   const language = config.language === 'en' ? 'en' : 'tr';
-  const categories = config.categories.filter((category) => Object.hasOwn(CATEGORIES, category));
+  const usesModel = !['quick', 'publish'].includes(mode);
+  const depth = mode === 'fast' ? 'fast' : 'deep';
+  const categories = mode === 'publish'
+    ? PUBLISH_CATEGORIES
+    : config.categories.filter((category) => Object.hasOwn(CATEGORIES, category));
   if (categories.length === 0) throw new Error('noCategories');
 
   const settings = database.getSettings();
-  const model = mode === 'quick'
-    ? null
-    : await prepareModel(mode === 'deep' ? settings.deepModeModel : settings.fastModeModel, signal, onProgress);
+  const model = usesModel
+    ? await prepareModel(depth === 'deep' ? settings.deepModeModel : settings.fastModeModel, signal, onProgress)
+    : null;
 
   onProgress({ phase: 'scanning', percent: 0 });
   let { files } = await scanDirectory(folderPath, settings.excludedFolders, settings.excludedFileTypes);
-  if (mode !== 'quick') {
+  if (mode === 'changes') {
+    const changes = await listChanges(folderPath, config.base, signal);
+    files = files
+      .filter((file) => changes.has(file.relativePath))
+      .map((file) => ({ ...file, changes: changes.get(file.relativePath) }));
+  }
+  if (usesModel) {
     files = await sortByRisk(files.filter((file) => !NOT_FOR_MODEL.includes(file.language)));
   }
-  if (files.length === 0) throw new Error('noFiles');
+  if (files.length === 0) throw new Error(mode === 'changes' ? 'noChanges' : 'noFiles');
 
   const onFile = (index, currentFile) => onProgress({
     percent: Math.round((index / files.length) * 100),
@@ -86,9 +102,9 @@ async function analyze(config, signal, onProgress) {
     model,
   });
 
-  const { scores, issues, analyzedFiles = files.length } = mode === 'quick'
-    ? await runQuickScan(folderPath, files, categories, { language, onProgress: onFile, signal })
-    : await reviewWithModel(files, { categories, mode, language, model }, signal, onFile);
+  const { scores, issues, analyzedFiles = files.length } = usesModel
+    ? await reviewWithModel(files, { categories, depth, language, model }, signal, onFile)
+    : await runQuickScan(folderPath, files, categories, { language, onProgress: onFile, signal, publish: mode === 'publish' });
 
   const overallScore = average(Object.values(scores));
   const projectId = database.saveReport({
@@ -132,8 +148,8 @@ async function prepareModel(wanted, signal, onProgress) {
  * and `analyzedFiles` tells how many were really reviewed. When the user stops
  * the analysis, the files reviewed so far make the report.
  */
-async function reviewWithModel(files, { categories, mode, language, model }, signal, onFile) {
-  const schema = buildAnalysisSchema(categories, mode);
+async function reviewWithModel(files, { categories, depth, language, model }, signal, onFile) {
+  const schema = buildAnalysisSchema(categories, depth);
   const reviews = [];
   let analyzedFiles = 0;
   let lastError = new Error('noFiles');
@@ -149,8 +165,9 @@ async function reviewWithModel(files, { categories, mode, language, model }, sig
       const content = await fs.promises.readFile(file.path, 'utf-8');
       if (content.trim()) {
         const results = [];
-        for (const chunk of chunkFile(content, file.language)) {
-          const prompt = buildAnalysisPrompt(chunk, file.relativePath, file.language, categories, mode, language);
+        const code = file.changes ? excerptChanges(content, file.changes) : content;
+        for (const chunk of chunkFile(code, file.language)) {
+          const prompt = buildAnalysisPrompt(chunk, file.relativePath, file.language, categories, depth, language);
           results.push(await reviewChunk(prompt, model, schema, signal));
         }
         const { scores, issues } = mergeResults(results);
@@ -159,8 +176,8 @@ async function reviewWithModel(files, { categories, mode, language, model }, sig
           issues: issues.map((issue) => ({
             ...issue,
             file: file.relativePath,
-            line: findLine(content, issue.originalCode),
-          })),
+            line: findLine(content, issue.originalCode, file.changes),
+          })).filter((issue) => !file.changes || issue.line !== null),
         });
       }
       analyzedFiles++;
@@ -189,11 +206,26 @@ async function reviewChunk(prompt, model, schema, signal) {
   return answer;
 }
 
-/** Line of a quoted snippet. Models count lines badly, so the number is never taken from the answer. */
-function findLine(content, snippet) {
-  const firstLine = snippet.trim().split('\n')[0].trim();
-  const index = firstLine ? content.indexOf(firstLine) : -1;
-  return index === -1 ? null : content.slice(0, index).split('\n').length;
+/** The changed lines of a file with some lines around them. "..." stands for the rest. */
+function excerptChanges(content, changes) {
+  const isNear = (line) => changes.some(([from, to]) => line >= from - CONTEXT_LINES && line <= to + CONTEXT_LINES);
+  return content.split('\n')
+    .flatMap((text, i) => (isNear(i + 1) ? text : isNear(i) ? '...' : []))
+    .join('\n');
+}
+
+/**
+ * Line of a quoted snippet, or null. Models count lines badly, so the number is never taken from the answer.
+ * With `changes`, only a place that overlaps a changed line counts.
+ */
+function findLine(content, snippet, changes = [[1, Infinity]]) {
+  const wanted = snippet.trim().split('\n');
+  const first = wanted[0].trim();
+  if (!first) return null;
+  const index = content.split('\n').findIndex((text, i) => (
+    text.includes(first) && changes.some(([from, to]) => i + 1 <= to && i + wanted.length >= from)
+  ));
+  return index === -1 ? null : index + 1;
 }
 
 /** Stop the current analysis at once. A model review keeps the files that are done. */

@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const electronAPI = {
   // Dialog
   selectFolder: () => ipcRenderer.invoke('dialog:selectFolder'),
+  getBranches: (folderPath) => ipcRenderer.invoke('git:branches', { folderPath }),
 
   // Analysis
   startAnalysis: (config) => ipcRenderer.invoke('analysis:start', config),

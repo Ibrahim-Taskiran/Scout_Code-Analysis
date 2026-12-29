@@ -3,14 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { errorText, useLanguage } from '../contexts/LanguageContext';
 import { useDatabase } from '../hooks/useDatabase';
-
-const RECOMMENDED_MODELS = [
-  { value: 'qwen2.5-coder:1.5b', label: '⚡ qwen2.5-coder:1.5b (Ultra Fast - 986MB)' },
-  { value: 'qwen2.5-coder:3b', label: '🔥 qwen2.5-coder:3b (Thermal Efficient - 1.9GB)' },
-  { value: 'mistral:7b', label: '🧠 mistral:7b (High Performance - 4.3GB)' },
-  { value: 'deepseek-coder:6.7b', label: '🤖 deepseek-coder:6.7b (Standard Fast - 3.8GB)' },
-  { value: 'deepseek-coder-v2:16b', label: '🏆 deepseek-coder-v2:16b (Architect Deep - 8.9GB)' },
-];
+import recommendedModels from '../../main/models.json';
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -18,8 +11,8 @@ export default function Settings() {
   const { language, setLanguage, t } = useLanguage();
   const { getSettings, saveSettings } = useDatabase();
 
-  const [fastModel, setFastModel] = useState('qwen2.5-coder:1.5b');
-  const [deepModel, setDeepModel] = useState('mistral:7b');
+  const [fastModel, setFastModel] = useState('');
+  const [deepModel, setDeepModel] = useState('');
   const [availableModels, setAvailableModels] = useState([]);
   const [excludedFolders, setExcludedFolders] = useState(['node_modules', '.git', 'dist', 'build']);
   const [excludedFiles, setExcludedFiles] = useState(['.jpg', '.png', '.svg', '.mp4']);
@@ -91,17 +84,16 @@ export default function Settings() {
     setExcludedFiles(excludedFiles.filter((f) => f !== item));
   };
 
-  // Combine recommended and installed model options
-  const modelOptionsMap = new Map();
-  RECOMMENDED_MODELS.forEach((m) => modelOptionsMap.set(m.value, m.label));
-  availableModels.forEach((m) => {
-    const name = m.name || m;
-    if (!modelOptionsMap.has(name)) {
-      modelOptionsMap.set(name, `📦 ${name}`);
-    }
-  });
-
-  const modelOptions = Array.from(modelOptionsMap.entries()).map(([value, label]) => ({ value, label }));
+  // Recommended models, the installed ones, and the current choice even when it is neither
+  const otherModels = [...availableModels.map((m) => m.name || m), fastModel, deepModel]
+    .filter((name) => name && !recommendedModels.some((m) => m.tag === name));
+  const modelOptions = [
+    ...recommendedModels.map(({ tag, role, sizeGB, memoryGB, licence }) => ({
+      value: tag,
+      label: t(`models.${role}`, { tag, sizeGB, memoryGB, licence }),
+    })),
+    ...[...new Set(otherModels)].map((name) => ({ value: name, label: `📦 ${name}` })),
+  ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
