@@ -5,7 +5,6 @@ const fs = require('fs');
 const path = require('path');
 const database = require('./database');
 const { registerIpcHandlers } = require('./ipc-handlers');
-const updater = require('./updater');
 
 let mainWindow = null;
 
@@ -64,14 +63,11 @@ function createWindow() {
 
   // Register IPC Handlers
   registerIpcHandlers(mainWindow);
-
-  // Initialize Auto-Updater
-  updater.initUpdater(mainWindow);
 }
 
 app.whenReady().then(() => {
   // Initialize SQLite Database
-  database.initDatabase();
+  database.initDatabase(path.join(app.getPath('userData'), 'scout.db'));
 
   createWindow();
 });

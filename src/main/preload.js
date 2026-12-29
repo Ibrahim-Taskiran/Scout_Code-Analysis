@@ -42,10 +42,6 @@ const electronAPI = {
   // Library Stats
   getLibraryStats: () => ipcRenderer.invoke('library:getStats'),
 
-  // Updater
-  checkForUpdate: () => ipcRenderer.invoke('update:check'),
-  installUpdate: () => ipcRenderer.invoke('update:install'),
-
   // Event Listeners (Main -> Renderer)
   onAnalysisProgress: (callback) => {
     const handler = (_event, data) => callback(data);
@@ -71,16 +67,6 @@ const electronAPI = {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on('ollama:install-progress', handler);
     return () => ipcRenderer.removeListener('ollama:install-progress', handler);
-  },
-  onUpdateAvailable: (callback) => {
-    const handler = (_event, data) => callback(data);
-    ipcRenderer.on('update:available', handler);
-    return () => ipcRenderer.removeListener('update:available', handler);
-  },
-  onUpdateDownloaded: (callback) => {
-    const handler = (_event, data) => callback(data);
-    ipcRenderer.on('update:downloaded', handler);
-    return () => ipcRenderer.removeListener('update:downloaded', handler);
   },
 };
 
