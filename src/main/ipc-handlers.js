@@ -10,7 +10,6 @@ const autoFixService = require('./auto-fix-service');
 const exportService = require('./export-service');
 const { getLibraryStats } = require('./library-stats');
 const { buildChatPrompt } = require('./prompts/chatbot-prompt');
-const updater = require('./updater');
 
 /**
  * In-memory chat conversation context for Ollama multi-turn chat.
@@ -252,19 +251,6 @@ function registerIpcHandlers(mainWindow) {
 
   ipcMain.handle('library:getStats', async () => {
     return getLibraryStats();
-  });
-
-  // ──────────────────────────────────
-  // Updates
-  // ──────────────────────────────────
-
-  ipcMain.handle('update:check', async () => {
-    const result = await updater.checkForUpdates();
-    return result;
-  });
-
-  ipcMain.handle('update:install', async () => {
-    updater.installUpdate();
   });
 }
 

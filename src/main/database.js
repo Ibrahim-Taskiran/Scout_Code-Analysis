@@ -2,21 +2,31 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app } = require('electron');
-const Database = require('better-sqlite3');
+const { DatabaseSync } = require('node:sqlite');
 
 let db = null;
 
-function initDatabase() {
-  const dbPath = path.join(app.getPath('userData'), 'scout.db');
+/** Run the function in one transaction: either all of its writes are saved or none. */
+function transaction(write) {
+  db.exec('BEGIN');
   try {
-    db = new Database(dbPath);
-    // Enable WAL mode for high performance and concurrent reads/writes
-    db.pragma('journal_mode = WAL');
+    const result = write();
+    db.exec('COMMIT');
+    return result;
   } catch (err) {
-    console.error('[DB] Failed to initialize SQLite database:', err.message);
+    db.exec('ROLLBACK');
     throw err;
   }
+}
+
+/**
+ * Open the database, creating or upgrading its tables.
+ * @param {string} dbPath - Path of the SQLite file
+ */
+function initDatabase(dbPath) {
+  db = new DatabaseSync(dbPath);
+  // Enable WAL mode for high performance and concurrent reads/writes
+  db.exec('PRAGMA journal_mode = WAL');
 
   // Create tables
   db.exec(`
@@ -67,29 +77,26 @@ function initDatabase() {
   `);
 
   // Databases made before these columns existed
-  if (!db.pragma('table_info(projects)').some((column) => column.name === 'totalFiles')) {
+  if (!db.prepare('PRAGMA table_info(projects)').all().some((column) => column.name === 'totalFiles')) {
     db.exec('ALTER TABLE projects ADD COLUMN analyzedFiles INTEGER; ALTER TABLE projects ADD COLUMN totalFiles INTEGER;');
   }
 
   // Migration from legacy JSON database if present
-  migrateFromJsonIfExist();
+  migrateFromJsonIfExist(path.join(path.dirname(dbPath), 'scout-db.json'));
 
   // Ensure default settings exist
-  getOrCreateSettings();
-
-  return db;
+  getSettings();
 }
 
-function migrateFromJsonIfExist() {
-  const jsonPath = path.join(app.getPath('userData'), 'scout-db.json');
+function migrateFromJsonIfExist(jsonPath) {
   if (fs.existsSync(jsonPath)) {
     try {
       const raw = fs.readFileSync(jsonPath, 'utf8');
       const data = JSON.parse(raw);
 
-      db.pragma('foreign_keys = OFF');
+      db.exec('PRAGMA foreign_keys = OFF');
 
-      db.transaction(() => {
+      transaction(() => {
         if (data.settings) {
           const stmt = db.prepare(`
             INSERT OR REPLACE INTO settings (id, language, theme, fastModeModel, deepModeModel, excludedFolders, excludedFileTypes)
@@ -166,9 +173,9 @@ function migrateFromJsonIfExist() {
             }
           }
         }
-      })();
+      });
 
-      db.pragma('foreign_keys = ON');
+      db.exec('PRAGMA foreign_keys = ON');
 
       // Rename old json file to bak after successful migration
       fs.renameSync(jsonPath, jsonPath + '.bak');
@@ -179,7 +186,7 @@ function migrateFromJsonIfExist() {
   }
 }
 
-function getOrCreateSettings() {
+function getSettings() {
   const row = db.prepare('SELECT * FROM settings WHERE id = 1 LIMIT 1').get();
   if (!row) {
     const defaultFolders = JSON.stringify(['node_modules', '.git', 'dist', 'build']);
@@ -188,7 +195,7 @@ function getOrCreateSettings() {
       INSERT INTO settings (id, language, theme, fastModeModel, deepModeModel, excludedFolders, excludedFileTypes)
       VALUES (1, 'tr', 'dark', 'deepseek-coder:6.7b', 'deepseek-coder-v2:16b', ?, ?)
     `).run(defaultFolders, defaultTypes);
-    return getOrCreateSettings();
+    return getSettings();
   }
 
   return {
@@ -202,12 +209,8 @@ function getOrCreateSettings() {
   };
 }
 
-function getSettings() {
-  return getOrCreateSettings();
-}
-
 function saveSettings(settings) {
-  const current = getOrCreateSettings();
+  const current = getSettings();
   const merged = { ...current, ...settings };
 
   const foldersStr = Array.isArray(merged.excludedFolders)
@@ -231,7 +234,7 @@ function saveSettings(settings) {
     typesStr
   );
 
-  return getOrCreateSettings();
+  return getSettings();
 }
 
 function getAllProjects() {
@@ -259,7 +262,7 @@ function getProjectById(projectId) {
  * @returns {number} The new project ID
  */
 function saveReport(project, scores, issues) {
-  return db.transaction(() => {
+  return transaction(() => {
     const { lastInsertRowid: projectId } = db.prepare(`
       INSERT INTO projects (name, folderPath, analysisDate, mode, selectedCategories, overallScore, analyzedFiles, totalFiles)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -296,7 +299,7 @@ function saveReport(project, scores, issues) {
       );
     }
     return Number(projectId);
-  })();
+  });
 }
 
 function renameProject(projectId, name) {
@@ -305,11 +308,11 @@ function renameProject(projectId, name) {
 
 function deleteProject(projectId) {
   const id = Number(projectId);
-  db.transaction(() => {
+  transaction(() => {
     db.prepare('DELETE FROM suggestions WHERE projectId = ?').run(id);
     db.prepare('DELETE FROM analysis_results WHERE projectId = ?').run(id);
     db.prepare('DELETE FROM projects WHERE id = ?').run(id);
-  })();
+  });
 }
 
 function getAnalysisResults(projectId) {
@@ -335,4 +338,5 @@ module.exports = {
   getSuggestions,
   getSettings,
   saveSettings,
+  closeDatabase: () => db.close(),
 };
