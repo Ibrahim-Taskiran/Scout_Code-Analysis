@@ -5,8 +5,18 @@ import ProgressBar from '../components/ProgressBar';
 import { useAnalysis } from '../hooks/useAnalysis';
 import { useLanguage } from '../contexts/LanguageContext';
 
+const MODES = [
+  { id: 'quick', icon: '🚀', color: '#00E676', background: 'rgba(0, 230, 118, 0.12)' },
+  { id: 'publish', icon: '📢', color: '#448AFF', background: 'rgba(68, 138, 255, 0.12)' },
+  { id: 'changes', icon: '🔀', color: '#E040FB', background: 'rgba(224, 64, 251, 0.12)' },
+  { id: 'fast', icon: '⚡', color: '#FFD600', background: 'rgba(255, 214, 0, 0.12)' },
+  { id: 'deep', icon: '🔍', color: 'var(--primary)', background: 'rgba(255, 0, 0, 0.15)' },
+];
+
 export default function Analysis() {
   const [folderPath, setFolderPath] = useState('');
+  const [branches, setBranches] = useState([]);
+  const [base, setBase] = useState('');
   const [mode, setMode] = useState('deep'); // default to deep as in docs
   const [categories, setCategories] = useState(['security', 'performance', 'codeQuality', 'testCoverage', 'architecture']);
 
@@ -27,13 +37,19 @@ export default function Analysis() {
     const res = await window.electronAPI.selectFolder();
     if (!res.canceled && res.filePath) {
       setFolderPath(res.filePath);
+      const found = await window.electronAPI.getBranches(res.filePath);
+      setBranches(found);
+      setBase(found[0]);
     }
   };
 
   const handleStart = async () => {
-    if (!folderPath) return;
-    startAnalysis({ folderPath, mode, categories });
+    startAnalysis({ folderPath, mode, categories, base });
   };
+
+  const canStart = folderPath
+    && (mode === 'publish' || categories.length > 0)
+    && (mode !== 'changes' || base);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -48,7 +64,7 @@ export default function Analysis() {
           </div>
         </div>
         {!isAnalyzing && (
-          <button className="btn btn-primary" disabled={!folderPath || categories.length === 0} onClick={handleStart}>
+          <button className="btn btn-primary" disabled={!canStart} onClick={handleStart}>
             {t('nav.runScan')}
           </button>
         )}
@@ -82,106 +98,54 @@ export default function Analysis() {
             {/* Step 2: Mode Selection */}
             <div className="card" style={{ backgroundColor: 'var(--surface-low)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 800 }}>{t('analysis.step2Title')}</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                {/* Quick Scan Card */}
-                <div
-                  onClick={() => setMode('quick')}
-                  style={{
-                    padding: '20px',
-                    borderRadius: 'var(--radius-md)',
-                    backgroundColor: mode === 'quick' ? 'rgba(0, 230, 118, 0.12)' : 'var(--surface-highest)',
-                    border: mode === 'quick' ? '2px solid #00E676' : '1px solid var(--glass-border)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease-in-out',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    minHeight: '140px',
-                  }}
-                >
-                  <div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
+                {MODES.map(({ id, icon, color, background }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={mode === id}
+                    onClick={() => setMode(id)}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      padding: '20px',
+                      borderRadius: 'var(--radius-md)',
+                      backgroundColor: mode === id ? background : 'var(--surface-highest)',
+                      border: mode === id ? `2px solid ${color}` : '1px solid var(--glass-border)',
+                      color: 'inherit',
+                      font: 'inherit',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease-in-out',
+                      minHeight: '130px',
+                    }}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '1.05rem', color: '#00E676', whiteSpace: 'nowrap' }}>
-                        🚀 {t('analysis.modeQuick')}
-                      </span>
-                      <span className="badge font-mono" style={{ backgroundColor: 'rgba(0, 230, 118, 0.2)', color: '#00E676', flexShrink: 0 }}>
-                        {t('analysis.quickBadge')}
-                      </span>
+                      <span style={{ fontWeight: 800, fontSize: '1.05rem', color }}>{icon} {t(`modes.${id}`)}</span>
+                      <span className="badge badge-gray font-mono" style={{ flexShrink: 0 }}>{t(`analysis.${id}Badge`)}</span>
                     </div>
-                    <p className="text-muted" style={{ fontSize: '0.85rem', lineHeight: 1.4, margin: 0 }}>
-                      {t('analysis.quickDesc')}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Fast Scan Card */}
-                <div
-                  onClick={() => setMode('fast')}
-                  style={{
-                    padding: '20px',
-                    borderRadius: 'var(--radius-md)',
-                    backgroundColor: mode === 'fast' ? 'rgba(255, 214, 0, 0.12)' : 'var(--surface-highest)',
-                    border: mode === 'fast' ? '2px solid #FFD600' : '1px solid var(--glass-border)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease-in-out',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    minHeight: '140px',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '1.05rem', color: '#FFD600', whiteSpace: 'nowrap' }}>
-                        ⚡ {t('analysis.modeFast')}
-                      </span>
-                      <span className="badge font-mono" style={{ backgroundColor: 'rgba(255, 214, 0, 0.2)', color: '#FFD600', flexShrink: 0 }}>
-                        {t('analysis.fastBadge')}
-                      </span>
-                    </div>
-                    <p className="text-muted" style={{ fontSize: '0.85rem', lineHeight: 1.4, margin: 0 }}>
-                      {t('analysis.fastDesc')}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Deep Scan Card */}
-                <div
-                  onClick={() => setMode('deep')}
-                  style={{
-                    padding: '20px',
-                    borderRadius: 'var(--radius-md)',
-                    backgroundColor: mode === 'deep' ? 'rgba(255, 0, 0, 0.15)' : 'var(--surface-highest)',
-                    border: mode === 'deep' ? '2px solid var(--primary)' : '1px solid var(--glass-border)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease-in-out',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    minHeight: '140px',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-                      <span style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--primary)', whiteSpace: 'nowrap' }}>
-                        🔍 {t('analysis.modeDeep')}
-                      </span>
-                      <span className="badge badge-red font-mono" style={{ flexShrink: 0 }}>
-                        {t('analysis.deepBadge')}
-                      </span>
-                    </div>
-                    <p className="text-muted" style={{ fontSize: '0.85rem', lineHeight: 1.4, margin: 0 }}>
-                      {t('analysis.deepDesc')}
-                    </p>
-                  </div>
-                </div>
+                    <p className="text-muted" style={{ fontSize: '0.85rem', lineHeight: 1.4, margin: 0 }}>{t(`analysis.${id}Desc`)}</p>
+                  </button>
+                ))}
               </div>
+              {mode === 'changes' && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.9rem' }}>
+                  {t('analysis.baseBranch')}
+                  {branches.length > 0 ? (
+                    <select className="select font-mono" style={{ width: 'auto' }} value={base} onChange={(e) => setBase(e.target.value)}>
+                      {branches.map((name) => <option key={name}>{name}</option>)}
+                    </select>
+                  ) : <span className="text-muted">{t('analysis.notGit')}</span>}
+                </label>
+              )}
             </div>
 
             {/* Step 3: Category Selection */}
-            <div className="card" style={{ backgroundColor: 'var(--surface-low)' }}>
-              <CategorySelector selectedCategories={categories} onChange={setCategories} />
-            </div>
+            {mode !== 'publish' && (
+              <div className="card" style={{ backgroundColor: 'var(--surface-low)' }}>
+                <CategorySelector selectedCategories={categories} onChange={setCategories} />
+              </div>
+            )}
           </div>
         ) : (
           /* Progress View */

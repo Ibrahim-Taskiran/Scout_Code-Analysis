@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { scanDirectory } from '../src/main/file-scanner.js';
 import { runQuickScan } from '../src/main/quick-scanner.js';
 
@@ -63,6 +64,31 @@ describe('quick scanner', () => {
   it('finds .env files but not their examples', async () => {
     const { issues } = await scan({ 'api/.env': 'KEY=1', '.env.example': 'KEY=' });
     expect(issues.filter((issue) => issue.category === 'security').map((issue) => issue.file)).toEqual(['api/.env']);
+  });
+
+  it('finds what must not become public, also in old commits, and hides the secrets', async () => {
+    const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'ignore' });
+    const key = `ghp_${'a1'.repeat(18)}`; // joined here, so that no real-looking key is in this file
+    const publish = { language: 'en', publish: true };
+    git('init', '-q');
+    await scan({ 'old/.env': 'A=1', 'old/a.txt': key });
+    git('add', '.');
+    git('commit', '-qm', 'one');
+    fs.rmSync(path.join(folder, 'old'), { recursive: true });
+    git('commit', '-qam', 'two');
+
+    const { issues } = await scan({
+      'config.json': '{ "password": "hunter22", "passwordLabel": "Password" }',
+      'server.pem': 'x',
+      'a.js': [`const token = '${key}';`, 'debugger;', "open('C:/Users/someone/x');", "get('/home/news');", 'exec(`rm ${name}`);'].join('\n'),
+    }, publish);
+
+    const found = issues.map(({ file, line, severity }) => `${file}:${line} ${severity}`).toSorted();
+    expect(found).toEqual([
+      'LICENSE:1 medium', 'README.md:1 medium', 'a.js:1 critical', 'a.js:2 high', 'a.js:3 medium', 'a.js:5 high',
+      'config.json:1 high', 'old/.env:1 critical', 'old/a.txt:1 critical', 'server.pem:1 critical',
+    ].toSorted());
+    expect(JSON.stringify(issues)).not.toMatch(/hunter22|ghp_a1/);
   });
 
   it('writes messages in the chosen language and can be cancelled', async () => {

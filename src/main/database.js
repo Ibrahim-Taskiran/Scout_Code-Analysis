@@ -3,6 +3,10 @@
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
+const models = require('./models.json');
+
+// The light model also fits on a graphics card with 6 GB. Settings lists the stronger ones
+const DEFAULT_MODEL = models.find((model) => model.role === 'light').tag;
 
 let db = null;
 
@@ -34,8 +38,8 @@ function initDatabase(dbPath) {
       id INTEGER PRIMARY KEY DEFAULT 1,
       language TEXT DEFAULT 'tr',
       theme TEXT DEFAULT 'dark',
-      fastModeModel TEXT DEFAULT 'deepseek-coder:6.7b',
-      deepModeModel TEXT DEFAULT 'deepseek-coder-v2:16b',
+      fastModeModel TEXT,
+      deepModeModel TEXT,
       excludedFolders TEXT,
       excludedFileTypes TEXT
     );
@@ -112,8 +116,8 @@ function migrateFromJsonIfExist(jsonPath) {
           stmt.run(
             data.settings.language || 'tr',
             data.settings.theme || 'dark',
-            data.settings.fastModeModel || 'deepseek-coder:6.7b',
-            data.settings.deepModeModel || 'deepseek-coder-v2:16b',
+            data.settings.fastModeModel || DEFAULT_MODEL,
+            data.settings.deepModeModel || DEFAULT_MODEL,
             JSON.stringify(data.settings.excludedFolders || ['node_modules', '.git', 'dist', 'build']),
             JSON.stringify(data.settings.excludedFileTypes || ['.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.mp4', '.mp3', '.wav', '.avi', '.mov', '.ttf', '.woff', '.ico'])
           );
@@ -200,8 +204,8 @@ function getSettings() {
     const defaultTypes = JSON.stringify(['.jpg', '.jpeg', '.png', '.gif', '.svg', '.webp', '.mp4', '.mp3', '.wav', '.avi', '.mov', '.ttf', '.woff', '.ico']);
     db.prepare(`
       INSERT INTO settings (id, language, theme, fastModeModel, deepModeModel, excludedFolders, excludedFileTypes)
-      VALUES (1, 'tr', 'dark', 'deepseek-coder:6.7b', 'deepseek-coder-v2:16b', ?, ?)
-    `).run(defaultFolders, defaultTypes);
+      VALUES (1, 'tr', 'dark', ?, ?, ?, ?)
+    `).run(DEFAULT_MODEL, DEFAULT_MODEL, defaultFolders, defaultTypes);
     return getSettings();
   }
 

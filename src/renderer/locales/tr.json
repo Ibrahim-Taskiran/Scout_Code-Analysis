@@ -37,15 +37,12 @@
     "step3Title": "3. Analiz Kategorilerini Seçin",
     "noFolder": "Klasör seçilmedi...",
     "browseFolder": "📁 Klasöre Göz At",
-    "modeQuick": "QUICK SCAN",
-    "quickBadge": "REGEX",
-    "quickDesc": "Regex ve kelime eşleşmeli anlık tarama. AI model çalıştırmaz, CPU/RAM tüketmez.",
-    "modeFast": "HIZLI TARAMA",
+    "quickBadge": "MODELSİZ",
+    "quickDesc": "Sabit kurallarla saniyeler içinde tarar. Ollama gerekmez.",
     "fastBadge": "ÖZET",
-    "fastDesc": "Güvenlik ve performans için hızlı özet tarama. Eksik modelleri otomatik indirir.",
-    "modeDeep": "DERİN MİMARİ",
+    "fastDesc": "Yapay zekâ ile özet inceleme: dosya başına en önemli sorunlar.",
     "deepBadge": "AUTO-FIX",
-    "deepDesc": "Canlı Auto-Fix kod düzeltmeli kapsamlı mimari tarama. Eksik modelleri otomatik indirir.",
+    "deepDesc": "Yapay zekâ ile ayrıntılı inceleme ve otomatik düzeltme.",
     "deselectAll": "Tüm Seçimleri Kaldır",
     "selectAll": "Tümünü Seç",
     "statusReady": "Durum: Hazır",
@@ -61,7 +58,13 @@
     "logTokenizing": "Proje dosyaları işleniyor...",
     "logAnalyzing": "Kod blokları analiz ediliyor [{{percent}}% tamamlandı]",
     "scanningFolder": "Klasör taranıyor...",
-    "downloadingModel": "{{model}} indiriliyor..."
+    "downloadingModel": "{{model}} indiriliyor...",
+    "publishBadge": "MODELSİZ",
+    "publishDesc": "Projeyi herkese açmadan önce parolaları, lisansı, hata ayıklama kalıntılarını, kişisel yolları ve eski commit'leri denetler.",
+    "changesBadge": "GIT",
+    "changesDesc": "Yalnız seçtiğiniz dala göre değişen satırları inceler. Derin mod modelini kullanır ve düzeltme önerir.",
+    "baseBranch": "Karşılaştırılacak dal",
+    "notGit": "Bu mod için bir git projesi seçin."
   },
   "categories": {
     "security": "Güvenlik",
@@ -179,9 +182,11 @@
     "suggest2": "En kritik sorun nedir?"
   },
   "modes": {
-    "quick": "Hızlı Tarama (modelsiz)",
+    "quick": "Hızlı Tarama",
     "fast": "Hızlı Mod",
-    "deep": "Derin Mod"
+    "deep": "Derin Mod",
+    "publish": "Yayın Öncesi Kontrol",
+    "changes": "Değişiklikleri İncele"
   },
   "report": {
     "title": "Scout Kod Analiz Raporu",
@@ -204,7 +209,9 @@
     "codeNotFound": "Bu kod dosyada bulunamadı. Dosya analizden sonra değişmiş olabilir.",
     "codeAmbiguous": "Bu kod dosyada birden fazla yerde geçiyor. Elle düzeltin.",
     "notUtf8": "Dosya UTF-8 değil. Türkçe harfler bozulmasın diye değiştirilmedi.",
-    "folderNotFound": "Klasör bulunamadı."
+    "folderNotFound": "Klasör bulunamadı.",
+    "noChanges": "Seçilen dala göre incelenecek bir değişiklik yok.",
+    "unknownBranch": "Bu dal artık yok. Klasörü yeniden seçin."
   },
   "scan": {
     "env": {
@@ -262,6 +269,47 @@
     "cycle": {
       "message": "Döngüsel bağımlılık: {{cycle}}",
       "fix": "Ortak kodu üçüncü bir modüle taşıyın."
+    },
+    "license": {
+      "message": "Projede lisans dosyası yok. Lisans olmadan kimse kodu yasal olarak kullanamaz.",
+      "fix": "Bir LICENSE dosyası ekleyin, ör. MIT."
+    },
+    "history": {
+      "message": "Eski commit'lerde gizli bilgi olabilir: {{name}}. Dosyayı silmek yetmez, geçmişte görünür kalır.",
+      "fix": "Önce bu anahtarı iptal edin. Sonra dosyayı geçmişten çıkarın (git filter-repo) veya projeyi yeni bir depoda yayınlayın."
+    },
+    "personalPath": {
+      "message": "Kişisel klasör yolu: kullanıcı adını gösterir ve başka bilgisayarda çalışmaz.",
+      "fix": "Göreli bir yol veya ortam değişkeni kullanın."
+    },
+    "dangerousCall": {
+      "message": "Tehlikeli kullanım: \"{{call}}\". Dışarıdan gelen veri buraya ulaşırsa güvenlik açığı olur.",
+      "fix": "Güvenli karşılığını kullanın veya veriyi önce denetleyin."
+    },
+    "onlyTest": {
+      "message": ".only kalmış: diğer testler çalışmıyor.",
+      "fix": ".only ifadesini silin."
+    },
+    "debugger": {
+      "message": "Hata ayıklama komutu kalmış, programı durdurur.",
+      "fix": "Bu satırı silin."
+    },
+    "todo": {
+      "message": "Bitmemiş iş notu.",
+      "fix": "İşi bitirin veya bir GitHub issue açıp notu silin."
+    },
+    "consoleLog": {
+      "message": "Dosyada {{count}} console.log var.",
+      "fix": "Hata ayıklama için olanları silin."
+    },
+    "keyFile": {
+      "message": "Anahtar dosyası projenin içinde ve .gitignore onu dışarıda bırakmıyor.",
+      "fix": "Dosyayı proje dışına taşıyın veya .gitignore'a ekleyin. Daha önce paylaşıldıysa anahtarı yenileyin."
     }
+  },
+  "models": {
+    "light": "Hafif: {{tag}} ({{sizeGB}} GB, en az {{memoryGB}} GB bellek, {{licence}})",
+    "balanced": "Dengeli: {{tag}} ({{sizeGB}} GB, en az {{memoryGB}} GB bellek, {{licence}})",
+    "strong": "Güçlü, kod için eğitilmiş: {{tag}} ({{sizeGB}} GB, en az {{memoryGB}} GB bellek, {{licence}})"
   }
 }

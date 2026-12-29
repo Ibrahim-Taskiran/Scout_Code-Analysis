@@ -11,14 +11,14 @@ const CATEGORIES = {
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 const LANGUAGE_NAMES = { tr: 'Turkish', en: 'English' };
-const MAX_ISSUES = { fast: 5, deep: 10 };
+const MAX_ISSUES = { fast: 5, deep: 10 }; // by depth
 
 /**
  * JSON schema of one review answer.
  * @param {string[]} categories - Selected category ids
- * @param {string} mode - 'fast' or 'deep'
+ * @param {string} depth - 'fast' or 'deep'
  */
-function buildAnalysisSchema(categories, mode) {
+function buildAnalysisSchema(categories, depth) {
   const text = { type: 'string' };
   return {
     type: 'object',
@@ -30,7 +30,7 @@ function buildAnalysisSchema(categories, mode) {
       },
       issues: {
         type: 'array',
-        maxItems: MAX_ISSUES[mode],
+        maxItems: MAX_ISSUES[depth],
         items: {
           type: 'object',
           properties: {
@@ -55,23 +55,23 @@ function buildAnalysisSchema(categories, mode) {
  * @param {string} fileName - Relative path
  * @param {string} language - Programming language
  * @param {string[]} categories - Selected category ids
- * @param {string} mode - 'fast' or 'deep'
+ * @param {string} depth - 'fast' or 'deep'
  * @param {string} uiLanguage - 'tr' or 'en'
  * @returns {string}
  */
-function buildAnalysisPrompt(code, fileName, language, categories, mode, uiLanguage) {
-  const depth = mode === 'deep'
+function buildAnalysisPrompt(code, fileName, language, categories, depth, uiLanguage) {
+  const task = depth === 'deep'
     ? 'Examine every function and logic path, including edge cases and error handling.'
     : 'Look for the most serious problems only. Be concise.';
 
-  return `You are a senior software engineer reviewing code. ${depth}
+  return `You are a senior software engineer reviewing code. ${task}
 
 Categories:
 ${categories.map((c) => `- ${c}: ${CATEGORIES[c]}`).join('\n')}
 
 Rules:
 - "scores": rate this code from 0 to 10 in each category (10 = nothing to improve).
-- "issues": at most ${MAX_ISSUES[mode]}, the most serious first. Report only problems you can point to in this code. An empty list is a good answer.
+- "issues": at most ${MAX_ISSUES[depth]}, the most serious first. Report only problems you can point to in this code. An empty list is a good answer.
 - "message": write it in ${LANGUAGE_NAMES[uiLanguage]}. Say what is wrong and what can happen because of it.
 - "originalCode": the smallest snippet that shows the problem, copied from the code character by character.
 - "suggestedCode": complete, working code that replaces originalCode.

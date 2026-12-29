@@ -1,0 +1,5 @@
+[
+  { "tag": "qwen3.5:4b", "role": "light", "sizeGB": 3.3, "memoryGB": 8, "licence": "Apache-2.0" },
+  { "tag": "qwen3.5:9b", "role": "balanced", "sizeGB": 6.6, "memoryGB": 16, "licence": "Apache-2.0" },
+  { "tag": "ornith-1.5:9b", "role": "strong", "sizeGB": 6.6, "memoryGB": 16, "licence": "MIT" }
+]
