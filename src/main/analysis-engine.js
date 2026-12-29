@@ -1,5 +1,6 @@
 'use strict';
 
+const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { scanDirectory } = require('./file-scanner');
@@ -8,10 +9,13 @@ const { CATEGORIES, buildAnalysisPrompt, buildAnalysisSchema } = require('./prom
 const ollamaService = require('./ollama-service');
 const database = require('./database');
 const { notifyAnalysisComplete } = require('./notification-service');
-const { runQuickScan } = require('./quick-scanner');
+const { runQuickScan, sortByRisk } = require('./quick-scanner');
 
 const MODES = ['quick', 'fast', 'deep'];
 const MAX_FILE_BYTES = 1048576;
+
+/** Documents and data that a code review says nothing useful about. Quick scan still checks them. */
+const NOT_FOR_MODEL = ['Markdown', 'JSON', 'Environment'];
 
 /** The running analysis: { controller, mode, progress }, or null. */
 let current = null;
@@ -68,7 +72,10 @@ async function analyze(config, signal, onProgress) {
     : await prepareModel(mode === 'deep' ? settings.deepModeModel : settings.fastModeModel, signal, onProgress);
 
   onProgress({ phase: 'scanning', percent: 0 });
-  const { files } = scanDirectory(folderPath, settings.excludedFolders, settings.excludedFileTypes);
+  let { files } = await scanDirectory(folderPath, settings.excludedFolders, settings.excludedFileTypes);
+  if (mode !== 'quick') {
+    files = await sortByRisk(files.filter((file) => !NOT_FOR_MODEL.includes(file.language)));
+  }
   if (files.length === 0) throw new Error('noFiles');
 
   const onFile = (index, currentFile) => onProgress({
@@ -82,7 +89,6 @@ async function analyze(config, signal, onProgress) {
   const { scores, issues, analyzedFiles = files.length } = mode === 'quick'
     ? await runQuickScan(folderPath, files, categories, { language, onProgress: onFile, signal })
     : await reviewWithModel(files, { categories, mode, language, model }, signal, onFile);
-  signal.throwIfAborted();
 
   const overallScore = average(Object.values(scores));
   const projectId = database.saveReport({
@@ -123,7 +129,8 @@ async function prepareModel(wanted, signal, onProgress) {
 
 /**
  * Review each file with the model. Files that fail are left out of the scores,
- * and `analyzedFiles` tells how many were really reviewed.
+ * and `analyzedFiles` tells how many were really reviewed. When the user stops
+ * the analysis, the files reviewed so far make the report.
  */
 async function reviewWithModel(files, { categories, mode, language, model }, signal, onFile) {
   const schema = buildAnalysisSchema(categories, mode);
@@ -132,7 +139,7 @@ async function reviewWithModel(files, { categories, mode, language, model }, sig
   let lastError = new Error('noFiles');
 
   for (const [index, file] of files.entries()) {
-    signal.throwIfAborted();
+    if (signal.aborted) break;
     onFile(index, file.relativePath);
 
     try {
@@ -144,7 +151,7 @@ async function reviewWithModel(files, { categories, mode, language, model }, sig
         const results = [];
         for (const chunk of chunkFile(content, file.language)) {
           const prompt = buildAnalysisPrompt(chunk, file.relativePath, file.language, categories, mode, language);
-          results.push(await ollamaService.generateJson(prompt, model, schema, signal));
+          results.push(await reviewChunk(prompt, model, schema, signal));
         }
         const { scores, issues } = mergeResults(results);
         reviews.push({
@@ -158,14 +165,28 @@ async function reviewWithModel(files, { categories, mode, language, model }, sig
       }
       analyzedFiles++;
     } catch (err) {
-      signal.throwIfAborted();
+      if (signal.aborted) break;
       lastError = err;
       console.warn(`[AnalysisEngine] Skipped ${file.relativePath}: ${err.message}`);
     }
   }
 
-  if (reviews.length === 0) throw lastError;
+  if (reviews.length === 0) {
+    signal.throwIfAborted();
+    throw lastError;
+  }
   return { ...mergeResults(reviews), analyzedFiles };
+}
+
+/** Ask the model, or take the saved answer when the same code was reviewed with the same settings before. */
+async function reviewChunk(prompt, model, schema, signal) {
+  const key = createHash('sha256').update(`${model}\n${prompt}`).digest('hex');
+  const cached = database.getCachedReview(key);
+  if (cached) return cached;
+
+  const answer = await ollamaService.generateJson(prompt, model, schema, signal);
+  database.saveCachedReview(key, answer);
+  return answer;
 }
 
 /** Line of a quoted snippet. Models count lines badly, so the number is never taken from the answer. */
@@ -175,7 +196,7 @@ function findLine(content, snippet) {
   return index === -1 ? null : content.slice(0, index).split('\n').length;
 }
 
-/** Stop the current analysis at once. Nothing is saved. */
+/** Stop the current analysis at once. A model review keeps the files that are done. */
 function cancelAnalysis() {
   current?.controller.abort();
   current = null;

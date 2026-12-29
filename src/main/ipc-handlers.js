@@ -159,7 +159,7 @@ function registerIpcHandlers(mainWindow) {
           categoryScores: Object.fromEntries(scores.map(({ category, score }) => [category, score])),
           topIssues: database.getSuggestions(latestProject.id).slice(0, 10),
         };
-        context.languageStats = getLibraryStats().languages;
+        context.languageStats = (await getLibraryStats()).languages;
       }
 
       chatContext = await ollamaService.streamChat(

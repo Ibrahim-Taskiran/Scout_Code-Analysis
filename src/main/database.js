@@ -74,6 +74,13 @@ function initDatabase(dbPath) {
       lineNumber INTEGER,
       FOREIGN KEY(projectId) REFERENCES projects(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS review_cache (
+      key TEXT PRIMARY KEY,
+      answer TEXT NOT NULL,
+      usedAt TEXT DEFAULT CURRENT_DATE
+    );
+    DELETE FROM review_cache WHERE usedAt < date('now', '-90 days');
   `);
 
   // Databases made before these columns existed
@@ -327,6 +334,16 @@ function getSuggestions(projectId) {
   `).all(Number(projectId));
 }
 
+/** Saved answer of the model for a question asked before, or undefined. */
+function getCachedReview(key) {
+  const row = db.prepare('UPDATE review_cache SET usedAt = CURRENT_DATE WHERE key = ? RETURNING answer').get(key);
+  return row && JSON.parse(row.answer);
+}
+
+function saveCachedReview(key, answer) {
+  db.prepare('INSERT OR REPLACE INTO review_cache (key, answer) VALUES (?, ?)').run(key, JSON.stringify(answer));
+}
+
 module.exports = {
   initDatabase,
   getAllProjects,
@@ -336,6 +353,8 @@ module.exports = {
   deleteProject,
   getAnalysisResults,
   getSuggestions,
+  getCachedReview,
+  saveCachedReview,
   getSettings,
   saveSettings,
   closeDatabase: () => db.close(),

@@ -67,6 +67,22 @@ async function runQuickScan(folderPath, files, categories, { language = 'tr', on
   return { scores: scoreCategories(files, issues, categories), issues };
 }
 
+/**
+ * Put the files with the most severe static findings first, so that a stopped analysis has seen what matters most.
+ * @param {Array} files
+ * @returns {Promise<Array>}
+ */
+async function sortByRisk(files) {
+  const risks = new Map();
+  for (const file of files) {
+    let risk = 0;
+    const content = await fs.promises.readFile(file.path, 'utf-8').catch(() => '');
+    checkFile(file, content, (_category, severity) => { risk += PENALTY[severity]; });
+    risks.set(file, risk);
+  }
+  return files.toSorted((a, b) => risks.get(b) - risks.get(a));
+}
+
 /** Start each category at 10 and lower it with a soft curve for each issue. */
 function scoreCategories(files, issues, categories) {
   return Object.fromEntries(categories.map((category) => {
@@ -91,12 +107,11 @@ function testScore(files) {
 }
 
 function checkProject(folderPath, files, add) {
-  const rootItems = fs.readdirSync(folderPath);
+  for (const { extension, relativePath } of files) {
+    if (extension === '.env') add('security', 'critical', 'env', { file: relativePath, code: relativePath });
+  }
 
-  const envFile = rootItems.find((item) => /^\.env(?!.*(example|template|sample))/.test(item));
-  if (envFile) add('security', 'critical', 'env', { file: envFile, code: envFile });
-
-  if (!rootItems.some((item) => item.toLowerCase().startsWith('readme'))) {
+  if (!fs.readdirSync(folderPath).some((item) => item.toLowerCase().startsWith('readme'))) {
     add('architecture', 'medium', 'readme', { file: 'README.md' });
   }
 
@@ -220,4 +235,5 @@ function checkCircularDependencies(contents, add) {
 
 module.exports = {
   runQuickScan,
+  sortByRisk,
 };

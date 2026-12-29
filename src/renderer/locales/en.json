@@ -51,7 +51,7 @@
     "statusReady": "Status: Ready",
     "engineActive": "Engine: Active",
     "inProgress": "Architectural Analysis in Progress",
-    "cancelScan": "🛑 Cancel Analysis",
+    "cancelScan": "🛑 Stop Scan",
     "fileProgress": "File {{index}}/{{total}} — {{file}}",
     "scanningLeaks": "Scanning leaks...",
     "optimizingCycles": "Optimizing cycles...",
@@ -203,11 +203,12 @@
     "outsideProject": "The file is outside the project folder and was not changed.",
     "codeNotFound": "This code was not found in the file. The file may have changed since the analysis.",
     "codeAmbiguous": "This code occurs more than once in the file. Fix it by hand.",
-    "notUtf8": "The file is not UTF-8. It was not changed, to keep its letters intact."
+    "notUtf8": "The file is not UTF-8. It was not changed, to keep its letters intact.",
+    "folderNotFound": "The folder was not found."
   },
   "scan": {
     "env": {
-      "message": "There is a .env file in the root folder. If it is committed, its passwords leak.",
+      "message": "The project has a .env file. If it is committed, its passwords leak.",
       "fix": "Add to .gitignore:\n.env\n.env.*\n!.env.example"
     },
     "secret": {
